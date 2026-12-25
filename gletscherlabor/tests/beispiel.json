@@ -1,0 +1,5 @@
+{"w":1366,"h":768,"s":[
+{"wait":"LAB.years.size>32","js":"LAB.S.pos=1870;LAB.stateOf();[1860,1870,1878].map(y=>[LAB.years.get(y).s.sl,LAB.years.get(y).s.ela])","shot":"a.jpg"},
+{"js":"LAB.toggle('long')","shot":"b.jpg"},
+{"js":"LAB.toggle('long');LAB.toggle('lift');LAB.R.o.lift=620;LAB.go('uebersicht',1);LAB.setView(1)","shot":"c.jpg"},
+{"js":"document.getElementById('about').click()","shot":"d.jpg"}]}

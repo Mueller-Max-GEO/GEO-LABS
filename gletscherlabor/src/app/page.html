@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<title>Gletscherlabor Hintereisferner</title>
+<meta name="claude:search" content="Interaktives 3D-Modell des Hintereisferners in den Ötztaler Alpen für den Geographieunterricht. Zeitraffer von 1850 bis 2025 und Jahreslauf mit Winterschnee, Schneegrenze und Gleichgewichtslinie (ELA). Temperatur und Niederschlag lassen sich verändern, der Gletscher lässt sich aufschneiden und vom Felsbett abheben. Gletschersimulation, glacier simulator, equilibrium line altitude.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+/*CSS*/
+</style></head><body>
+<canvas id="gl" tabindex="0" aria-label="3D-Modell des Hintereisferners. Ziehen dreht, Mausrad zoomt."></canvas>
+<div id="labels" aria-hidden="true"></div>
+<div id="load"><div><h1>Gletscherlabor Hintereisferner</h1><p id="loadt">Gelände wird entpackt …</p><div class="bar"><i id="loadb"></i></div></div></div>
+<div id="ui" hidden>
+<header class="p" id="head"><h1>Hintereisferner</h1><p>Ötztaler Alpen, Tirol</p>
+<button class="line" id="cE" aria-pressed="true"><i class="sw e"></i><span>Gleichgewichtslinie (ELA)</span><b id="vE"></b></button>
+<button class="line" id="cS" aria-pressed="true"><i class="sw s"></i><span>Schneegrenze</span><b id="vS"></b></button>
+<p class="note" id="nS"></p>
+<dl id="stats"></dl></header>
+<section class="p" id="prof"><div class="ph"><h2>Längsprofil</h2><button class="x" id="profX" aria-label="Längsprofil ausblenden">×</button></div><canvas id="pc"></canvas></section>
+<aside class="p" id="side">
+<div class="ph mob"><h2>Einstellungen</h2><button class="x" id="sideX" aria-label="Schließen">×</button></div>
+<section><h2>Klima</h2>
+<label for="rT"><span>Jahresmitteltemperatur in Vent</span><b id="oT"></b></label><input type="range" id="rT" min="-3" max="6" step="0.1" value="0"><div class="sc" id="scT"></div>
+<label for="rP"><span>Niederschlag</span><b id="oP"></b></label><input type="range" id="rP" min="-50" max="50" step="5" value="0"><div class="sc"><span>−50 %</span><span>1961–1990</span><span>+50 %</span></div>
+<div class="chips" id="pre"></div><p class="note" id="nK"></p></section>
+<section><h2>Ansicht</h2><div class="seg four" id="view"></div><div id="leg" hidden><canvas id="lc" height="10"></canvas><div class="sc" id="ls"></div></div></section>
+<section><h2>Modell</h2>
+<div class="tg" id="tog"></div>
+<div id="crossB" hidden><label for="rC"><span>Lage des Querschnitts</span></label><input type="range" id="rC" min="0.05" max="0.62" step="0.005" value="0.3"></div></section>
+<section><h2>Standort</h2><div class="chips" id="cams"></div></section>
+<button class="lnk" id="about">Daten, Methode und Grenzen</button>
+</aside>
+<footer class="p" id="foot"><div id="ctl"><div class="seg" id="mode"><button data-m="zeit" aria-pressed="true">Zeitraffer</button><button data-m="jahr" aria-pressed="false">Jahreslauf</button></div>
+<button id="play" aria-label="Abspielen"><svg viewBox="0 0 24 24"><path id="pi" d="M7 4l14 8-14 8z"/></svg></button><div id="when"><b id="wB"></b><span id="wS"></span></div>
+<div class="step" id="ystep" hidden><button id="yM" aria-label="Voriges Jahr">‹</button><button id="yP" aria-label="Nächstes Jahr">›</button></div>
+<div class="seg sp" id="speed"></div></div><canvas id="tl" tabindex="0" role="slider" aria-label="Zeitleiste"></canvas></footer>
+<nav id="tools"><button id="bSet" aria-label="Einstellungen"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M8 14v6"/></svg></button><button id="bIn" aria-label="Näher heran"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><button id="bOut" aria-label="Weiter weg"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button><button id="bHome" aria-label="Ansicht zurücksetzen"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7M6 10v9h12v-9"/></svg></button><button id="bFull" aria-label="Vollbild"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button><button id="bHide" aria-label="Bedienung ausblenden"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6z"/></svg></button></nav>
+<div class="p" id="pop" hidden></div>
+</div>
+<button id="show" hidden aria-label="Bedienung einblenden">Bedienung einblenden</button>
+<template id="abt"><h2>Was das Modell zeigt</h2><p>Der Hintereisferner in den Ötztaler Alpen (Tirol) wird seit 1952/53 jedes Jahr vermessen. Das Modell rechnet Schneefall, Schmelze und Eisfluss auf einem 75-m-Raster in Halbmonatsschritten, direkt auf diesem Gerät.</p>
+<ul><li><b>Schnee und Schmelze:</b> Temperatur-Index-Verfahren mit Sonneneinstrahlung (nach Hock 1999), einschließlich Geländeschatten. Nicht geschmolzener Schnee wird zu Firn und dann zu Eis.</li><li><b>Eisfluss:</b> Flachschichtnäherung mit Glens Fließgesetz (n = 3) und Gleiten am Untergrund.</li><li><b>Spalten:</b> Lage und Richtung folgen der berechneten Dehnung des Eises. Ihre Größe ist überzeichnet.</li><li><b>Felsbett:</b> nicht gemessen, sondern so berechnet, dass die vermessene Oberfläche herauskommt.</li></ul>
+<h2>Vergleich mit Messungen</h2><table id="cmp"><tr><th></th><th>Modell</th><th>Messung</th></tr>@CMP@</table>
+<h2>Grenzen</h2><ul><li>Für die Zeit bis 1855 ist das Klima um 1,6 °C kühler angesetzt, als die Klimareihe angibt (bis 1885 auslaufend). Sonst erreicht der Modellgletscher seine damalige Größe nicht. Die Gleichgewichtslinie vor 1885 ist deshalb unsicher.</li><li>Einzelne Jahre können um einige Dezimeter Wasseräquivalent und rund 70 Höhenmeter von der Messung abweichen.</li><li>Ein eigenes Klima gilt sofort und bleibt gleich; in Wirklichkeit ändert es sich allmählich. Das ist ein Gedankenversuch und keine Vorhersage.</li><li>Das Luftbild stammt von etwa 2020. Wo darauf Eis lag, ist die Gesteinsoberfläche ergänzt. Der Sonnenstand bleibt immer gleich.</li></ul>
+<h2>Daten</h2><ul><li>Luftbild Tirol: basemap.at, CC BY 4.0. Luftbild 2020 und Geländemodell Südtirol: Autonome Provinz Bozen – Südtirol</li><li>Gelände: AWS Terrain Tiles; Gletscherumriss: Randolph Glacier Inventory</li><li>Massenbilanz: Fischer, Markl und Kuhn 2013, PANGAEA, CC BY; ab 2012 Berichte der Universität Innsbruck und WGMS</li><li>Klima: HISTALP bis 2003, danach daran angepasste ERA5-Daten (Copernicus, über Open-Meteo)</li><li>Eisdicke 2023: Švinka u. a. 2026, The Cryosphere</li></ul>
+<h2>Tasten</h2><p>Leertaste: abspielen. Pfeiltasten: Zeit. 1–4: Ansicht. L: Längsschnitt. Q: Querschnitt. G: anheben. R: Übersicht. F: Vollbild. H: Bedienung ausblenden. Rechte Maustaste oder Umschalt: verschieben. Doppelklick: hinfliegen.</p></template>
+<dialog id="dlg"><div id="dt"></div><form method="dialog"><button>Schließen</button></form></dialog>
+<script type="application/json" id="info">@INFO@</script>
+<script type="text/plain" id="worker">/*WORKER*/</script>
+<script type="text/plain" id="wasm">@WASM@</script>
+<script type="text/plain" id="aux">@AUX@</script>
+<script type="text/plain" id="blob">@BLOB@</script>
+<script type="text/plain" id="alb">@ALB@</script>
+<script>
+/*JS*/
+</script></body></html>
