@@ -145,8 +145,8 @@ void main(){
   if(cov>.4&&pxm<2.5){ float g=texture(tNoise,P/5.3).a; float sp=pow(max(dot(N,Hh),0.),6.)*step(.985,fract(g*7.+dot(V.xz,vec2(9.,13.)))); col+=sp*sh*2.2*smoothstep(2.5,.3,pxm); }
   // --- Linien: Gleichgewichtslinie und Schneegrenze
   if(ice>.35){ float w=uLines.z; 
-    if(uLines.y>0.){ float d=abs(fS)<90.?abs(fS)/wS:1e3; float a=smoothstep(w+2.6,w+1.6,d),b=smoothstep(w,w-1.,d); vec3 l=mix(vec3(.0,.05,.16),vec3(.03,.50,1.)*1.5,b); col=mix(col,l,a*uLines.y); }
-    if(uLines.x>0.){ float d=abs(fE)<90.?abs(fE)/wE:1e3; float a=smoothstep(w+3.,w+2.,d),b=smoothstep(w+.4,w-.6,d); vec3 l=mix(vec3(1.7),vec3(1.75,.045,.05),b); col=mix(col,l,a*uLines.x); } }
+    if(uLines.y>0.){ float d=abs(fS)<90.&&wS<30.?abs(fS)/wS:1e3; float a=smoothstep(w+2.6,w+1.6,d),b=smoothstep(w,w-1.,d); vec3 l=mix(vec3(.0,.05,.16),vec3(.03,.50,1.)*1.5,b); col=mix(col,l,a*uLines.y); }
+    if(uLines.x>0.){ float d=abs(fE)<90.&&wE<30.?abs(fE)/wE:1e3; float a=smoothstep(w+3.,w+2.,d),b=smoothstep(w+.4,w-.6,d); vec3 l=mix(vec3(1.7),vec3(1.75,.045,.05),b); col=mix(col,l,a*uLines.x); } }
   col=haze(col,wp); o=vec4(tone(col),1.); }`;
 
 // 5) Unterseite des angehobenen Eiskörpers
