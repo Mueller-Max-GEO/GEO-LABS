@@ -41,5 +41,6 @@ cmp_=[('Mittlere Jahresbilanz 1953–2011',de(mb[0],2)+' m',de(mb[1]/1000,2)+' m
 CMP=''.join('<tr><td>%s</td><td>%s</td><td>%s</td></tr>'%c for c in cmp_); print(cmp_)
 b64=lambda b: base64.b64encode(b).decode()
 A='app/'; rd=lambda f: open(A+f,encoding='utf8').read()
-html=rd('page.html').replace('/*CSS*/',rd('style.css')).replace('/*JS*/','\n'.join(rd(f) for f in('shaders.js','gl.js','ui.js'))).replace('/*WORKER*/',rd('worker.js')).replace('@CMP@',CMP).replace('@INFO@',json.dumps(info,separators=(',',':'))).replace('@BLOB@',b64(blob)).replace('@ALB@',b64(alb.tobytes())).replace('@AUX@',b64(au.tobytes())).replace('@WASM@',b64(open('sim.wasm','rb').read()))
+J=open('simjs.js').read(); J='function jsCore(){'+J[:J.index('var retasmFunc')]+'\nreturn asmFunc({});}'
+html=rd('page.html').replace('/*CSS*/',rd('style.css')).replace('/*JS*/','\n'.join(rd(f) for f in('shaders.js','gl.js','ui.js'))).replace('/*WORKER*/',rd('worker.js').replace('/*JSCORE*/',J)).replace('@CMP@',CMP).replace('@INFO@',json.dumps(info,separators=(',',':'))).replace('@BLOB@',b64(blob)).replace('@ALB@',b64(alb.tobytes())).replace('@AUX@',b64(au.tobytes())).replace('@WASM@',b64(open('sim.wasm','rb').read()))
 open(A+'index.html','w',encoding='utf8').write(html); print('blob %.2f alb %.2f aux %.2f gesamt %.2f MB'%(len(blob)/1e6,len(alb)/1e6,len(au)/1e6,len(html.encode())/1e6)); print({k:round(v['l']/1e3) for k,v in meta.items() if v['l']>3e4}); print('Vent Mittel 61-90 %.2f, 1996-2025 %.2f'%(refT.mean()+vent,T[1996-Y0:].mean()+vent),'P',refP.sum())

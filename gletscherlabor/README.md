@@ -37,6 +37,7 @@ Die Seite ist eine einzige Datei (rund 7 MB) und läuft auch ohne Internet. Nöt
 | Fläche 1953 / 2011 / 2022 | 10,1 / 7,1 / 5,0 km² | 9,8 / 6,9 / 5,2 km² |
 | Jahresbilanz 2022 | −2,71 m | −3,32 m |
 | Größte Eisdicke 2023 | 136 m | etwa 162 m |
+| ELA je +1 °C | +126 m | +125 bis +137 m (Literatur) |
 
 Schmelzfaktoren und Niederschlag sind an die Jahreswerte 1953–2011 und das Höhenprofil 2018 angepasst; Flächen, Eisdicke und das Jahr 2022 wurden dafür nicht verwendet.
 
@@ -59,4 +60,7 @@ Reihenfolge in `src/` (Eingangsdaten in `src/data/`, sie liegen nicht im Reposit
 ```bash
 gcc -O3 -march=native -ffast-math -shared -fPIC -o sim.so sim.c -lm
 python3 -m ziglang cc -target wasm32-freestanding -O3 -msimd128 -ffast-math -nostdlib -Wl,--no-entry -Wl,--export-memory -o sim.wasm sim.c
+# Ersatz für Umgebungen ohne WebAssembly (npm-Paket binaryen)
+python3 -m ziglang cc -target wasm32-freestanding -mcpu=mvp -O3 -ffast-math -nostdlib -Wl,--no-entry -Wl,--export-memory -o simjs.wasm sim.c
+wasm2js -O3 simjs.wasm -o simjs.js
 ```

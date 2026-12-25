@@ -1,5 +1,6 @@
 // Rechenkern: steuert das WebAssembly-Gletschermodell (sim.c), speichert Zustände und liefert Momentaufnahmen.
 'use strict';
+/*JSCORE*/
 let ex, V = {}, NX, NY, N, DX, Dt, job = 0;
 const NZ = 80, NB = 5, MAXN = 40000, KEYS = ['H', 'M', 'D', 'Ds', 'firn', 'snow', 'tfree'], CK = ['csnow', 'cfirn', 'cblast'];
 const NAMES = ['B', 'H', 'M', 'D', 'snow', 'firn', 'bacc', 'bann', 'tfree', 'us', 'vs', 'accf', 'tbx', 'wall', 'rad', 'aval', 'P', 'csnow', 'cfirn', 'cblast', 'crad', 'Ds', 'melt', 'S'];
@@ -8,7 +9,7 @@ let branch = 9999, own = null;                   // ab hier gilt das eigene Klim
 
 function init(d) {
   Dt = d; ({ NX, NY, DX } = d); N = NX * NY;
-  ex = new WebAssembly.Instance(new WebAssembly.Module(d.wasm), {}).exports;
+  try { ex = new WebAssembly.Instance(new WebAssembly.Module(d.wasm), {}).exports; } catch (e) { ex = jsCore(); }   // Ersatz ohne WebAssembly
   ex.init(NX, NY, DX);
   const buf = ex.memory.buffer;
   NAMES.forEach((k, i) => { const p = ex.ptr(i); V[k] = k === 'aval' ? new Int32Array(buf, p, N) : new Float32Array(buf, p, k === 'P' ? 32 : k === 'rad' ? 24 * MAXN : k === 'crad' ? 120 : CK.includes(k) ? NZ * NB : N); });
