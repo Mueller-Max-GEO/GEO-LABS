@@ -41,7 +41,7 @@ Die Seite ist eine einzige Datei (rund 7 MB) und läuft auch ohne Internet. Nöt
 
 Schmelzfaktoren und Niederschlag sind an die Jahreswerte 1953–2011 und das Höhenprofil 2018 angepasst; Flächen, Eisdicke und das Jahr 2022 wurden dafür nicht verwendet.
 
-**Grenzen:** Bis 1855 ist das Klima um 1,6 °C kühler angesetzt, als die Klimareihe angibt (bis 1885 auslaufend), sonst erreicht der Modellgletscher seine damalige Größe nicht. Ein eigenes Klima gilt sofort und bleibt gleich: ein Gedankenversuch, keine Vorhersage. Einzelne Jahre weichen um einige Dezimeter und rund 70 Höhenmeter ab.
+**Grenzen:** Bis 1855 ist das Klima um 1,6 °C kühler angesetzt, als die Klimareihe angibt (bis 1885 auslaufend), sonst erreicht der Modellgletscher seine damalige Größe nicht. Die Zunge zieht sich im Modell bis 1987 nur rund 1,7 km zurück, gemessen sind 2,95 km. Ein eigenes Klima gilt sofort und bleibt gleich: ein Gedankenversuch, keine Vorhersage. Einzelne Jahre weichen um einige Dezimeter und rund 70 Höhenmeter ab.
 
 ## Daten
 
