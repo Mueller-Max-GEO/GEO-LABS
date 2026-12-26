@@ -48,6 +48,16 @@ void main(){ vec2 px=1./uDim; vec4 C=textureLod(tC0,v,0.);
       p+=dir(p)*sg*(14.+float(i)*1.6)*px; if(textureLod(tC0,p,0.).x<.3)break; } }
   o=vec4(clamp((s/w-.5)*2.6+.5,0.,1.),clamp((S/W-.5)*2.4+.5,0.,1.),0.,1.); }`;
 
+// 3b) Linienfeld: Höhe über Schneegrenze (r) und über Gleichgewichtslinie (g), danach geglättet
+const FS_LINE = GLSL_COMMON + `
+uniform sampler2D tBed,tC0,tAux; uniform float uEla[5],uSl[5],uSlL[5]; in vec2 v; out vec4 o;
+float cls(float r){ return r<.78?(r-.55)/.23:r<1.?1.+(r-.78)/.22:r<1.1?2.+(r-1.)/.1:3.+(r-1.1)/.1; }
+float five(float a[5],float c){ c=clamp(c,0.,3.999); int i=int(c); return mix(a[i],a[i+1],fract(c)); }
+void main(){ ivec2 m=textureSize(tBed,0)-1,p=ivec2(v*vec2(m+1)); float h=0.,ic=0.; for(int k=0;k<4;k++){ ivec2 q=min(p+ivec2(k&1,k>>1),m); vec4 c=texelFetch(tC0,q,0); h+=.25*(texelFetch(tBed,q,0).r+c.x+c.y); }
+  float rr=0.; for(int k=0;k<9;k++){ vec2 d=vec2(float(k%3-1),float(k/3-1))*110./uDim; rr+=textureLod(tAux,v+d,3.).b/9.; ic+=smoothstep(1.,8.,textureLod(tC0,v+d*.6,0.).x)/9.; }
+  float c=1.7+(cls(rr*1.25)-1.7)*.6; h+=ZR; o=vec4(clamp(h-mix(five(uSlL,c),five(uSl,c),ic),-450.,450.),clamp(h-five(uEla,c),-450.,450.),0.,1.); }`;
+const FS_BLUR = GLSL_COMMON + `uniform sampler2D tIn; uniform vec2 uDir; in vec2 v; out vec4 o; void main(){ vec4 s=vec4(0.); float w=0.; for(int i=-5;i<=5;i++){ float g=exp(-float(i*i)/8.); s+=g*texture(tIn,v+uDir*float(i)); w+=g; } o=s/w; }`;
+
 const GLSL_SURF = `
 uniform sampler2D tBed,tC0,tC1; uniform float uLift; uniform int uKind;   // 0 Gelände (mit Eis), 1 Eisoberseite, 2 Eisunterseite
 float gnd(ivec2 p){ return texelFetch(tBed,p,0).r+texelFetch(tC0,p,0).y; }
@@ -89,16 +99,23 @@ float five(float a[5],float c){ c=clamp(c,0.,3.999); int i=int(c); return mix(a[
 float crk(vec2 p,float a,float thr){ vec2 d=vec2(cos(a),sin(a)); vec2 q=vec2(dot(p,d),dot(p,vec2(-d.y,d.x))); vec2 t=vec2(q.x/9500.,q.y/1750.)+a*3.7;
   float n=texture(tNoise,t,-1.2).b; return smoothstep(thr,thr+.085,n); }
 float crev(vec2 p,float ang,float k){ float b=ang*16./3.14159265,i=floor(b),f=b-i; float thr=mix(.96,.685,k); float u=crk(p,mod(i,16.)*3.14159265/16.,thr),w=crk(p,mod(i+1.,16.)*3.14159265/16.,thr); return max(u*smoothstep(1.,.45,f),w*smoothstep(0.,.55,f)); }
+uniform sampler2D tLine; uniform float uSame;
+vec2 bs(vec2 u){ vec2 n=vec2(textureSize(tLine,0)),g=u*n-.5,f=fract(g),b=g-f; vec2 a=1.-f,w0=a*a*a/6.,w1=(3.*f*f*f-6.*f*f+4.)/6.,w3=f*f*f/6.,w2=1.-w0-w1-w3,g0=w0+w1,g1=w2+w3,h0=(b-.5+w1/g0)/n,h1=(b+1.5+w3/g1)/n;
+  return (textureLod(tLine,vec2(h0.x,h0.y),0.).rg*g0.x+textureLod(tLine,vec2(h1.x,h0.y),0.).rg*g1.x)*g0.y+(textureLod(tLine,vec2(h0.x,h1.y),0.).rg*g0.x+textureLod(tLine,vec2(h1.x,h1.y),0.).rg*g1.x)*g1.y; }
+// Abstand zur Linie in Bildpunkten, aus geglättetem Feld und geglätteter Neigung (unabhängig vom Dreiecksnetz)
+vec2 lineDist(vec2 u,vec2 f,float pxm){ vec2 e=16./uDim; vec2 gx=(bs(u+vec2(e.x,0.))-bs(u-vec2(e.x,0.)))/32.,gy=(bs(u+vec2(0.,e.y))-bs(u-vec2(0.,e.y)))/32.;
+  vec2 s=textureLod(tN,u,3.).xy; vec3 N=normalize(vec3(-s.x,1.,-s.y)),V=normalize(uCam-wp),R=normalize(cross(vec3(0.,1.,0.),V)),U=cross(V,R); float nv=max(dot(N,V),.16);
+  vec3 a=(R-V*dot(N,R)/nv)*pxm,b=(U-V*dot(N,U)/nv)*pxm; vec2 g0=vec2(gx.x*a.x+gy.x*a.z,gx.x*b.x+gy.x*b.z),g1=vec2(gx.y*a.x+gy.y*a.z,gx.y*b.x+gy.y*b.z); return abs(f)/max(vec2(length(g0),length(g1)),vec2(.02*pxm)); }
 void main(){
   vec2 P=uv*uDim; float z=wp.y*1000.-(uKind>0?uLift:0.); vec4 c0=texture(tC0,uv),c1=texture(tC1,uv),n4=texture(tN,uv); vec3 aux=texture(tAux,uv).rgb;
   float dist=length(wp-uCam), near=smoothstep(3.2,.5,dist), pxm=dist*1000.*uPx;       // m je Bildpunkt
   vec4 nA=texture(tNoise,P/420.),nB=texture(tNoise,P/2300.+.21),nC=texture(tNoise,P/61.+.5),nD=texture(tNoise,P/11.);
-  float rrS=textureLod(tAux,uv,4.2).b*1.25,cS=1.7+(cls(rrS)-1.7)*.6; float fS=z-five(uSl,cS),fE=z-five(uEla,cS),wS=max(fwidth(fS),1e-3),wE=max(fwidth(fE),1e-3);
+  float rrS=textureLod(tAux,uv,4.2).b*1.25,cS=1.7+(cls(rrS)-1.7)*.6;
   if(cutd(uv,wp)>0.)discard; if(uKind>0&&vIce<.6)discard;
   bool bedView=uKind==0&&uLift>0.; float ice=smoothstep(.25,1.6,c0.x)*(bedView?0.:1.);
   vec2 sl=n4.xy; if(bedView)sl*=1.; float slope=atan(length(sl));
   // --- Schnee und Firn aus dem Massenbilanzmodell (Höhe x Besonnung)
-  float cl=mix(cls(aux.b*1.25)*.75+cS*.25,cS,ice);
+  float cl=mix(cls(aux.b*1.25)*.45+cS*.55,cS,ice);
   float zn=z+(nB.r-.5)*46.+(nA.r-.5)*30.; vec3 L3=lut(z+(nB.r-.5)*46.+(nA.r-.5)*30.-(1.-ice)*210.,cl); if(uSeason>.5){ float q=clamp((zn-2000.)/25.,0.,78.999); int i=int(q),b=int(clamp(cl,0.,3.999)); float f=fract(q),g=clamp(cl,0.,3.999)-float(b);
     vec2 s=mix(mix(texelFetch(tLand,ivec2(i,b),0).rg,texelFetch(tLand,ivec2(i+1,b),0).rg,f),mix(texelFetch(tLand,ivec2(i,b+1),0).rg,texelFetch(tLand,ivec2(i+1,b+1),0).rg,f),g); L3.r=mix(s.r,s.g,ice); }
   float dust=uSeason*uFallS*smoothstep(uZs-60.,uZs+120.,z); float shed=1.-smoothstep(.66+.16*dust,1.02+.16*dust,slope+(nA.g-.5)*.35+(nC.r-.5)*.2);
@@ -106,7 +123,7 @@ void main(){
   float thin=mix(.12,.03,uSeason); float cov=smoothstep(.0,.05+thin*(1.-ice),sn-.022*nA.b*(1.-.6*uSeason)-(1.-ice)*thin*.5*(nC.b*.6+nA.r*.6+.35*clamp(-n4.z*3.,0.,1.)));
   sl=mix(sl,textureLod(tN,uv,2.4).xy,.62*cov*smoothstep(.10,.9,sn)*(1.-.5*ice)*uSeason);   /* hoher Schnee glättet das Kleinrelief */  float firn=smoothstep(.05,.7,L3.g-.5*nA.b*.6)*ice*uSnowOn;
   // --- Gestein und Schutt
-  vec3 rock=texture(tAlb,uv).rgb; { float g=dot(rock,vec3(.3,.55,.15)); rock=mix(vec3(g),rock,1.12)*mix(.62,1.0,smoothstep(.05,.32,g)); } float det=(nC.b-.5)*.42*smoothstep(4.,1.,pxm)+(nC.r-.5)*.5*smoothstep(9.,1.5,pxm)+(nD.b-.5)*.4*smoothstep(1.,.15,pxm)+(nA.b-.5)*.40*smoothstep(24.,5.,pxm); rock*=1.+det*.75;
+  vec3 rock=texture(tAlb,uv).rgb; { float g=dot(rock,vec3(.3,.55,.15)); rock=mix(vec3(g),rock,1.12)*mix(.62,1.0,smoothstep(.05,.32,g)); } float det=(nC.b-.5)*.26*smoothstep(4.,1.,pxm)+(nC.r-.5)*.26*smoothstep(9.,1.5,pxm)+(nD.b-.5)*.28*smoothstep(1.,.15,pxm)+(nA.b-.5)*.24*smoothstep(24.,5.,pxm); rock*=1.+det*.75;
   float till=smoothstep(.8,3.5,c0.y+(nA.r-.5)*1.5)*(1.-ice); vec3 tillc=vec3(.215,.20,.18)*(.72+.55*nC.b+.3*(nA.b-.5)); rock=mix(rock,tillc,till*.8);
   if(bedView){ float was=smoothstep(.5,6.,c0.x); vec3 pol=vec3(.27,.285,.29)*(.75+.5*nB.b)*(1.+det*.5); rock=mix(rock,pol*mix(vec3(1.),rock/max(dot(rock,vec3(.333)),.02),.35),was*.75); }
   vec2 dn=vec2(0.); float rk=(1.-cov)*(1.-ice);
@@ -123,11 +140,11 @@ void main(){
   if(ice>.3){ vec2 e=vec2(95.,0.)/uDim; vec2 a=textureLod(tC1,uv+e.xy*vec2(1.,0.),0.).xy-textureLod(tC1,uv-e.xy*vec2(1.,0.),0.).xy, b=textureLod(tC1,uv+vec2(0.,95./uDim.y),0.).xy-textureLod(tC1,uv-vec2(0.,95./uDim.y),0.).xy;
     float exx=a.x/190.,eyy=b.y/190.,exy=.5*(a.y+b.x)/190.; float m=.5*(exx+eyy),d=sqrt(.25*(exx-eyy)*(exx-eyy)+exy*exy); float e1=m+d; float th=.5*atan(2.*exy,exx-eyy);   // Richtung größter Dehnung
     float k=smoothstep(.008,.11,e1)*smoothstep(8.,30.,c0.x); k=max(k,.6*smoothstep(.32,.60,slope)*smoothstep(12.,35.,c0.x)); float ca=mod(th+1.5707963,3.14159265);
-    if(k>.02&&pxm<30.){ float q=max(2.5,pxm*.8); crv=crev(P,ca,k); cg=vec2(crev(P+vec2(q,0.),ca,k)-crv,crev(P+vec2(0.,q),ca,k)-crv)/q*5.5; float br=1.-.82*cov*smoothstep(.15,1.2,sn); crv*=br*smoothstep(30.,12.,pxm); cg*=br; } }
+    if(k>.02&&pxm<30.){ float q=max(2.5,pxm*.8); crv=crev(P,ca,k); cg=vec2(crev(P+vec2(q,0.),ca,k)-crv,crev(P+vec2(0.,q),ca,k)-crv)/q*5.5; crv*=smoothstep(.02,.16,k); cg*=smoothstep(.02,.16,k); float br=1.-.82*cov*smoothstep(.15,1.2,sn); crv*=br*smoothstep(30.,12.,pxm); cg*=br; } }
   vec3 firnc=mix(vec3(.335,.38,.415),vec3(.52,.56,.58),.35*nB.r+.5*str+.3*nA.b-.1);
   vec3 snowc=vec3(.78,.81,.845)*(.965+.07*nA.r); 
   vec3 alb=mix(rock,icec,ice); alb=mix(alb,firnc,firn*(1.-mor*.5)); float age=uWet; alb=mix(alb,mix(snowc,vec3(.69,.715,.73)*(.93+.12*nB.b),age),cov);
-  alb=mix(alb,vec3(.035,.105,.17),clamp(crv,0.,1.)*ice*mix(.86,.5,cov));
+  alb=mix(alb,vec3(.035,.105,.17),clamp(crv,0.,1.)*ice*mix(.86,.34,cov));
   if(ice>.0){ dn-=cg*2.4*ice; float q=6.; float s1=texture(tLic,uv+vec2(q,0.)/uDim).r-str,s2=texture(tLic,uv+vec2(0.,q)/uDim).r-str; dn+=vec2(s1,s2)*.55*ice*(1.-cov*.85); }
   // Windrippel
   { float e=1.6; vec2 w=vec2(P.x*.8+P.y*.6,P.y*.8-P.x*.6)/vec2(170.,54.); float r0=texture(tNoise,w).r,r1=texture(tNoise,w+vec2(.8*e/170.,-.6*e/54.)*3.).r,r2=texture(tNoise,w+vec2(.6*e/170.,.8*e/54.)*3.).r; dn+=vec2(r1-r0,r2-r0)*.32*cov*smoothstep(12.,2.,pxm); }
@@ -147,9 +164,9 @@ void main(){
   col+=(SUNC*sh*pow(max(dot(N,Hh),0.),60.)*.16+skyc(reflect(-V,N))*fr*.18)*wet;
   if(cov>.4&&pxm<2.5){ float g=texture(tNoise,P/5.3).a; float sp=pow(max(dot(N,Hh),0.),6.)*step(.985,fract(g*7.+dot(V.xz,vec2(9.,13.)))); col+=sp*sh*2.2*smoothstep(2.5,.3,pxm); }
   // --- Linien: Gleichgewichtslinie und Schneegrenze
-  if(ice>.35){ float w=uLines.z; 
-    if(uLines.y>0.){ float d=abs(fS)<90.&&wS<30.?abs(fS)/wS:1e3; float a=smoothstep(w+2.6,w+1.6,d),b=smoothstep(w,w-1.,d); vec3 l=mix(vec3(.0,.05,.16),vec3(.03,.50,1.)*1.5,b); col=mix(col,l,a*uLines.y); }
-    if(uLines.x>0.){ float d=abs(fE)<90.&&wE<30.?abs(fE)/wE:1e3; float a=smoothstep(w+3.,w+2.,d),b=smoothstep(w+.4,w-.6,d); vec3 l=mix(vec3(1.7),vec3(1.75,.045,.05),b); col=mix(col,l,a*uLines.x); } }
+  if(!bedView||uKind==1){ vec2 F=bs(uv); if(min(abs(F.x),abs(F.y))<120.){ vec2 D=lineDist(uv,F,pxm); float w=uLines.z,im=smoothstep(.8,3.,c0.x);
+    float a=uLines.y*mix(1.,1.-im,uSame)*smoothstep(w+2.2,w+1.,D.x),b=smoothstep(w+.5,w-.7,D.x); col=mix(col,mix(vec3(.0,.035,.13),vec3(.0,.40,1.25),b),a);
+    a=uLines.x*im*smoothstep(w+2.4,w+1.2,D.y); b=smoothstep(w+.5,w-.7,D.y); col=mix(col,mix(vec3(1.7),vec3(1.75,.045,.05),b),a); } }
   col=haze(col,wp); o=vec4(tone(col),1.); }`;
 
 // 5) Unterseite des angehobenen Eiskörpers

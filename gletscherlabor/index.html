@@ -1868,6 +1868,16 @@ void main(){ vec2 px=1./uDim; vec4 C=textureLod(tC0,v,0.);
       p+=dir(p)*sg*(14.+float(i)*1.6)*px; if(textureLod(tC0,p,0.).x<.3)break; } }
   o=vec4(clamp((s/w-.5)*2.6+.5,0.,1.),clamp((S/W-.5)*2.4+.5,0.,1.),0.,1.); }`;
 
+// 3b) Linienfeld: Höhe über Schneegrenze (r) und über Gleichgewichtslinie (g), danach geglättet
+const FS_LINE = GLSL_COMMON + `
+uniform sampler2D tBed,tC0,tAux; uniform float uEla[5],uSl[5],uSlL[5]; in vec2 v; out vec4 o;
+float cls(float r){ return r<.78?(r-.55)/.23:r<1.?1.+(r-.78)/.22:r<1.1?2.+(r-1.)/.1:3.+(r-1.1)/.1; }
+float five(float a[5],float c){ c=clamp(c,0.,3.999); int i=int(c); return mix(a[i],a[i+1],fract(c)); }
+void main(){ ivec2 m=textureSize(tBed,0)-1,p=ivec2(v*vec2(m+1)); float h=0.,ic=0.; for(int k=0;k<4;k++){ ivec2 q=min(p+ivec2(k&1,k>>1),m); vec4 c=texelFetch(tC0,q,0); h+=.25*(texelFetch(tBed,q,0).r+c.x+c.y); }
+  float rr=0.; for(int k=0;k<9;k++){ vec2 d=vec2(float(k%3-1),float(k/3-1))*110./uDim; rr+=textureLod(tAux,v+d,3.).b/9.; ic+=smoothstep(1.,8.,textureLod(tC0,v+d*.6,0.).x)/9.; }
+  float c=1.7+(cls(rr*1.25)-1.7)*.6; h+=ZR; o=vec4(clamp(h-mix(five(uSlL,c),five(uSl,c),ic),-450.,450.),clamp(h-five(uEla,c),-450.,450.),0.,1.); }`;
+const FS_BLUR = GLSL_COMMON + `uniform sampler2D tIn; uniform vec2 uDir; in vec2 v; out vec4 o; void main(){ vec4 s=vec4(0.); float w=0.; for(int i=-5;i<=5;i++){ float g=exp(-float(i*i)/8.); s+=g*texture(tIn,v+uDir*float(i)); w+=g; } o=s/w; }`;
+
 const GLSL_SURF = `
 uniform sampler2D tBed,tC0,tC1; uniform float uLift; uniform int uKind;   // 0 Gelände (mit Eis), 1 Eisoberseite, 2 Eisunterseite
 float gnd(ivec2 p){ return texelFetch(tBed,p,0).r+texelFetch(tC0,p,0).y; }
@@ -1909,16 +1919,23 @@ float five(float a[5],float c){ c=clamp(c,0.,3.999); int i=int(c); return mix(a[
 float crk(vec2 p,float a,float thr){ vec2 d=vec2(cos(a),sin(a)); vec2 q=vec2(dot(p,d),dot(p,vec2(-d.y,d.x))); vec2 t=vec2(q.x/9500.,q.y/1750.)+a*3.7;
   float n=texture(tNoise,t,-1.2).b; return smoothstep(thr,thr+.085,n); }
 float crev(vec2 p,float ang,float k){ float b=ang*16./3.14159265,i=floor(b),f=b-i; float thr=mix(.96,.685,k); float u=crk(p,mod(i,16.)*3.14159265/16.,thr),w=crk(p,mod(i+1.,16.)*3.14159265/16.,thr); return max(u*smoothstep(1.,.45,f),w*smoothstep(0.,.55,f)); }
+uniform sampler2D tLine; uniform float uSame;
+vec2 bs(vec2 u){ vec2 n=vec2(textureSize(tLine,0)),g=u*n-.5,f=fract(g),b=g-f; vec2 a=1.-f,w0=a*a*a/6.,w1=(3.*f*f*f-6.*f*f+4.)/6.,w3=f*f*f/6.,w2=1.-w0-w1-w3,g0=w0+w1,g1=w2+w3,h0=(b-.5+w1/g0)/n,h1=(b+1.5+w3/g1)/n;
+  return (textureLod(tLine,vec2(h0.x,h0.y),0.).rg*g0.x+textureLod(tLine,vec2(h1.x,h0.y),0.).rg*g1.x)*g0.y+(textureLod(tLine,vec2(h0.x,h1.y),0.).rg*g0.x+textureLod(tLine,vec2(h1.x,h1.y),0.).rg*g1.x)*g1.y; }
+// Abstand zur Linie in Bildpunkten, aus geglättetem Feld und geglätteter Neigung (unabhängig vom Dreiecksnetz)
+vec2 lineDist(vec2 u,vec2 f,float pxm){ vec2 e=16./uDim; vec2 gx=(bs(u+vec2(e.x,0.))-bs(u-vec2(e.x,0.)))/32.,gy=(bs(u+vec2(0.,e.y))-bs(u-vec2(0.,e.y)))/32.;
+  vec2 s=textureLod(tN,u,3.).xy; vec3 N=normalize(vec3(-s.x,1.,-s.y)),V=normalize(uCam-wp),R=normalize(cross(vec3(0.,1.,0.),V)),U=cross(V,R); float nv=max(dot(N,V),.16);
+  vec3 a=(R-V*dot(N,R)/nv)*pxm,b=(U-V*dot(N,U)/nv)*pxm; vec2 g0=vec2(gx.x*a.x+gy.x*a.z,gx.x*b.x+gy.x*b.z),g1=vec2(gx.y*a.x+gy.y*a.z,gx.y*b.x+gy.y*b.z); return abs(f)/max(vec2(length(g0),length(g1)),vec2(.02*pxm)); }
 void main(){
   vec2 P=uv*uDim; float z=wp.y*1000.-(uKind>0?uLift:0.); vec4 c0=texture(tC0,uv),c1=texture(tC1,uv),n4=texture(tN,uv); vec3 aux=texture(tAux,uv).rgb;
   float dist=length(wp-uCam), near=smoothstep(3.2,.5,dist), pxm=dist*1000.*uPx;       // m je Bildpunkt
   vec4 nA=texture(tNoise,P/420.),nB=texture(tNoise,P/2300.+.21),nC=texture(tNoise,P/61.+.5),nD=texture(tNoise,P/11.);
-  float rrS=textureLod(tAux,uv,4.2).b*1.25,cS=1.7+(cls(rrS)-1.7)*.6; float fS=z-five(uSl,cS),fE=z-five(uEla,cS),wS=max(fwidth(fS),1e-3),wE=max(fwidth(fE),1e-3);
+  float rrS=textureLod(tAux,uv,4.2).b*1.25,cS=1.7+(cls(rrS)-1.7)*.6;
   if(cutd(uv,wp)>0.)discard; if(uKind>0&&vIce<.6)discard;
   bool bedView=uKind==0&&uLift>0.; float ice=smoothstep(.25,1.6,c0.x)*(bedView?0.:1.);
   vec2 sl=n4.xy; if(bedView)sl*=1.; float slope=atan(length(sl));
   // --- Schnee und Firn aus dem Massenbilanzmodell (Höhe x Besonnung)
-  float cl=mix(cls(aux.b*1.25)*.75+cS*.25,cS,ice);
+  float cl=mix(cls(aux.b*1.25)*.45+cS*.55,cS,ice);
   float zn=z+(nB.r-.5)*46.+(nA.r-.5)*30.; vec3 L3=lut(z+(nB.r-.5)*46.+(nA.r-.5)*30.-(1.-ice)*210.,cl); if(uSeason>.5){ float q=clamp((zn-2000.)/25.,0.,78.999); int i=int(q),b=int(clamp(cl,0.,3.999)); float f=fract(q),g=clamp(cl,0.,3.999)-float(b);
     vec2 s=mix(mix(texelFetch(tLand,ivec2(i,b),0).rg,texelFetch(tLand,ivec2(i+1,b),0).rg,f),mix(texelFetch(tLand,ivec2(i,b+1),0).rg,texelFetch(tLand,ivec2(i+1,b+1),0).rg,f),g); L3.r=mix(s.r,s.g,ice); }
   float dust=uSeason*uFallS*smoothstep(uZs-60.,uZs+120.,z); float shed=1.-smoothstep(.66+.16*dust,1.02+.16*dust,slope+(nA.g-.5)*.35+(nC.r-.5)*.2);
@@ -1926,7 +1943,7 @@ void main(){
   float thin=mix(.12,.03,uSeason); float cov=smoothstep(.0,.05+thin*(1.-ice),sn-.022*nA.b*(1.-.6*uSeason)-(1.-ice)*thin*.5*(nC.b*.6+nA.r*.6+.35*clamp(-n4.z*3.,0.,1.)));
   sl=mix(sl,textureLod(tN,uv,2.4).xy,.62*cov*smoothstep(.10,.9,sn)*(1.-.5*ice)*uSeason);   /* hoher Schnee glättet das Kleinrelief */  float firn=smoothstep(.05,.7,L3.g-.5*nA.b*.6)*ice*uSnowOn;
   // --- Gestein und Schutt
-  vec3 rock=texture(tAlb,uv).rgb; { float g=dot(rock,vec3(.3,.55,.15)); rock=mix(vec3(g),rock,1.12)*mix(.62,1.0,smoothstep(.05,.32,g)); } float det=(nC.b-.5)*.42*smoothstep(4.,1.,pxm)+(nC.r-.5)*.5*smoothstep(9.,1.5,pxm)+(nD.b-.5)*.4*smoothstep(1.,.15,pxm)+(nA.b-.5)*.40*smoothstep(24.,5.,pxm); rock*=1.+det*.75;
+  vec3 rock=texture(tAlb,uv).rgb; { float g=dot(rock,vec3(.3,.55,.15)); rock=mix(vec3(g),rock,1.12)*mix(.62,1.0,smoothstep(.05,.32,g)); } float det=(nC.b-.5)*.26*smoothstep(4.,1.,pxm)+(nC.r-.5)*.26*smoothstep(9.,1.5,pxm)+(nD.b-.5)*.28*smoothstep(1.,.15,pxm)+(nA.b-.5)*.24*smoothstep(24.,5.,pxm); rock*=1.+det*.75;
   float till=smoothstep(.8,3.5,c0.y+(nA.r-.5)*1.5)*(1.-ice); vec3 tillc=vec3(.215,.20,.18)*(.72+.55*nC.b+.3*(nA.b-.5)); rock=mix(rock,tillc,till*.8);
   if(bedView){ float was=smoothstep(.5,6.,c0.x); vec3 pol=vec3(.27,.285,.29)*(.75+.5*nB.b)*(1.+det*.5); rock=mix(rock,pol*mix(vec3(1.),rock/max(dot(rock,vec3(.333)),.02),.35),was*.75); }
   vec2 dn=vec2(0.); float rk=(1.-cov)*(1.-ice);
@@ -1943,11 +1960,11 @@ void main(){
   if(ice>.3){ vec2 e=vec2(95.,0.)/uDim; vec2 a=textureLod(tC1,uv+e.xy*vec2(1.,0.),0.).xy-textureLod(tC1,uv-e.xy*vec2(1.,0.),0.).xy, b=textureLod(tC1,uv+vec2(0.,95./uDim.y),0.).xy-textureLod(tC1,uv-vec2(0.,95./uDim.y),0.).xy;
     float exx=a.x/190.,eyy=b.y/190.,exy=.5*(a.y+b.x)/190.; float m=.5*(exx+eyy),d=sqrt(.25*(exx-eyy)*(exx-eyy)+exy*exy); float e1=m+d; float th=.5*atan(2.*exy,exx-eyy);   // Richtung größter Dehnung
     float k=smoothstep(.008,.11,e1)*smoothstep(8.,30.,c0.x); k=max(k,.6*smoothstep(.32,.60,slope)*smoothstep(12.,35.,c0.x)); float ca=mod(th+1.5707963,3.14159265);
-    if(k>.02&&pxm<30.){ float q=max(2.5,pxm*.8); crv=crev(P,ca,k); cg=vec2(crev(P+vec2(q,0.),ca,k)-crv,crev(P+vec2(0.,q),ca,k)-crv)/q*5.5; float br=1.-.82*cov*smoothstep(.15,1.2,sn); crv*=br*smoothstep(30.,12.,pxm); cg*=br; } }
+    if(k>.02&&pxm<30.){ float q=max(2.5,pxm*.8); crv=crev(P,ca,k); cg=vec2(crev(P+vec2(q,0.),ca,k)-crv,crev(P+vec2(0.,q),ca,k)-crv)/q*5.5; crv*=smoothstep(.02,.16,k); cg*=smoothstep(.02,.16,k); float br=1.-.82*cov*smoothstep(.15,1.2,sn); crv*=br*smoothstep(30.,12.,pxm); cg*=br; } }
   vec3 firnc=mix(vec3(.335,.38,.415),vec3(.52,.56,.58),.35*nB.r+.5*str+.3*nA.b-.1);
   vec3 snowc=vec3(.78,.81,.845)*(.965+.07*nA.r); 
   vec3 alb=mix(rock,icec,ice); alb=mix(alb,firnc,firn*(1.-mor*.5)); float age=uWet; alb=mix(alb,mix(snowc,vec3(.69,.715,.73)*(.93+.12*nB.b),age),cov);
-  alb=mix(alb,vec3(.035,.105,.17),clamp(crv,0.,1.)*ice*mix(.86,.5,cov));
+  alb=mix(alb,vec3(.035,.105,.17),clamp(crv,0.,1.)*ice*mix(.86,.34,cov));
   if(ice>.0){ dn-=cg*2.4*ice; float q=6.; float s1=texture(tLic,uv+vec2(q,0.)/uDim).r-str,s2=texture(tLic,uv+vec2(0.,q)/uDim).r-str; dn+=vec2(s1,s2)*.55*ice*(1.-cov*.85); }
   // Windrippel
   { float e=1.6; vec2 w=vec2(P.x*.8+P.y*.6,P.y*.8-P.x*.6)/vec2(170.,54.); float r0=texture(tNoise,w).r,r1=texture(tNoise,w+vec2(.8*e/170.,-.6*e/54.)*3.).r,r2=texture(tNoise,w+vec2(.6*e/170.,.8*e/54.)*3.).r; dn+=vec2(r1-r0,r2-r0)*.32*cov*smoothstep(12.,2.,pxm); }
@@ -1967,9 +1984,9 @@ void main(){
   col+=(SUNC*sh*pow(max(dot(N,Hh),0.),60.)*.16+skyc(reflect(-V,N))*fr*.18)*wet;
   if(cov>.4&&pxm<2.5){ float g=texture(tNoise,P/5.3).a; float sp=pow(max(dot(N,Hh),0.),6.)*step(.985,fract(g*7.+dot(V.xz,vec2(9.,13.)))); col+=sp*sh*2.2*smoothstep(2.5,.3,pxm); }
   // --- Linien: Gleichgewichtslinie und Schneegrenze
-  if(ice>.35){ float w=uLines.z; 
-    if(uLines.y>0.){ float d=abs(fS)<90.&&wS<30.?abs(fS)/wS:1e3; float a=smoothstep(w+2.6,w+1.6,d),b=smoothstep(w,w-1.,d); vec3 l=mix(vec3(.0,.05,.16),vec3(.03,.50,1.)*1.5,b); col=mix(col,l,a*uLines.y); }
-    if(uLines.x>0.){ float d=abs(fE)<90.&&wE<30.?abs(fE)/wE:1e3; float a=smoothstep(w+3.,w+2.,d),b=smoothstep(w+.4,w-.6,d); vec3 l=mix(vec3(1.7),vec3(1.75,.045,.05),b); col=mix(col,l,a*uLines.x); } }
+  if(!bedView||uKind==1){ vec2 F=bs(uv); if(min(abs(F.x),abs(F.y))<120.){ vec2 D=lineDist(uv,F,pxm); float w=uLines.z,im=smoothstep(.8,3.,c0.x);
+    float a=uLines.y*mix(1.,1.-im,uSame)*smoothstep(w+2.2,w+1.,D.x),b=smoothstep(w+.5,w-.7,D.x); col=mix(col,mix(vec3(.0,.035,.13),vec3(.0,.40,1.25),b),a);
+    a=uLines.x*im*smoothstep(w+2.4,w+1.2,D.y); b=smoothstep(w+.5,w-.7,D.y); col=mix(col,mix(vec3(1.7),vec3(1.75,.045,.05),b),a); } }
   col=haze(col,wp); o=vec4(tone(col),1.); }`;
 
 // 5) Unterseite des angehobenen Eiskörpers
@@ -2018,7 +2035,7 @@ class Renderer {
     this.cam = { t: [6.2, 2.75, 5.6], d: 9, yaw: .6, pitch: .5 }; this.o = { mode: 0, lift: 0, cut: 0, cross: .5, ela: 1, sl: 1, zones: 0, snow: 1, wet: 0, fall: 0, preview: 0 };
     this.sun = (() => { const a = 150 * Math.PI / 180, e = 40 * Math.PI / 180; return [Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)]; })();
     this.P = {}; const mk = (n, v, f) => this.P[n] = this.prog(v, f, n);
-    mk('comp', VS_QUAD, FS_COMP); mk('norm', VS_QUAD, FS_NORM); mk('lic', VS_QUAD, FS_LIC); mk('terr', VS_TERR, FS_TERR); mk('bot', VS_TERR, FS_BOT); mk('curt', VS_CURT, FS_CURT); mk('sky', VS_QUAD, FS_SKY); mk('fall', VS_FALL, FS_FALL);
+    mk('comp', VS_QUAD, FS_COMP); mk('norm', VS_QUAD, FS_NORM); mk('lic', VS_QUAD, FS_LIC); mk('line', VS_QUAD, FS_LINE); mk('blur', VS_QUAD, FS_BLUR); mk('terr', VS_TERR, FS_TERR); mk('bot', VS_TERR, FS_BOT); mk('curt', VS_CURT, FS_CURT); mk('sky', VS_QUAD, FS_SKY); mk('fall', VS_FALL, FS_FALL);
     this.T = {}; this.statics(img); this.meshes(); this.cache = new Map(); this.licKey = null; this.dirty = true;
   }
   prog(vs, fs, n) {
@@ -2056,7 +2073,8 @@ class Renderer {
     const R = [['#d6f1f7', '#a5dbec', '#5fb8de', '#2b86c5', '#1c52a0', '#2b2378', '#1d0f45'], ['#20123f', '#5a1a78', '#a62c76', '#e4575b', '#fb9a5e', '#fde7a8'], ['#7c1021', '#b52b2b', '#d95f3f', '#f09a6b', '#f9cfb0', '#fdf3ea', '#fbfbfb', '#9cc9ec', '#2f7fcd'], ['#ffffff', '#ffffff']];
     this.ramps = R; const rd = new Uint8Array(256 * 4 * 4); R.forEach((r, j) => { for (let i = 0; i < 256; i++) { const u = i / 255 * (r.length - 1), k = Math.min(u | 0, r.length - 2), f = u - k; for (let c = 0; c < 3; c++) { const h = s => parseInt(s.slice(1 + c * 2, 3 + c * 2), 16); rd[(j * 256 + i) * 4 + c] = h(r[k]) * (1 - f) + h(r[k + 1]) * f; } rd[(j * 256 + i) * 4 + 3] = 255; } }); T.ramp = this.tex(256, 4, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, rd, 1);
     for (const k of ['c0', 'c1', 'n']) T[k] = this.tex(D.FX, D.FY, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, null, 1, k === 'n'); T.lic = this.tex(D.FX, D.FY, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, null, 1, 1);
-    this.F = { comp: this.fbo(T.c0, T.c1), n: this.fbo(T.n), lic: this.fbo(T.lic) };
+    const lw = this.LW = Math.ceil(D.FX / 2), lh = this.LH = Math.ceil(D.FY / 2); for (const k of ['l0', 'l1']) T[k] = this.tex(lw, lh, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, null, 1);
+    this.F = { l0: this.fbo(T.l0), l1: this.fbo(T.l1), comp: this.fbo(T.c0, T.c1), n: this.fbo(T.n), lic: this.fbo(T.lic) };
     // Seite der Mittellinie (für den Längsschnitt)
     const sw = 270, sh = 225, L = D.line, pts = []; const x0 = L.x[0], y0 = L.y[0]; for (let i = 0; i < 12; i++) pts.push([x0 * i / 12 - 1, y0 + 260 * (1 - i / 12)]); for (let i = 0; i < L.n; i += 2) pts.push([L.x[i], L.y[i]]); { const a = pts[pts.length - 3], c = pts[pts.length - 1]; const f = (this.W + 5 - c[0]) / Math.max(c[0] - a[0], 1); pts.push([this.W + 1, c[1] + (c[1] - a[1]) * f]); }
     this.linePts = pts; const sd = new Float32Array(sw * sh * 4); for (let j = 0; j < sh; j++) for (let i = 0; i < sw; i++) { const x = (i + .5) / sw * this.W, y = (j + .5) / sh * this.H; let bd = 1e18, sg = 1; for (let q = 0; q < pts.length - 1; q++) { const [ax, ay] = pts[q], [bx, by] = pts[q + 1], ux = bx - ax, uy = by - ay, l = ux * ux + uy * uy; let t = ((x - ax) * ux + (y - ay) * uy) / l; t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = x - ax - ux * t, ey = y - ay - uy * t, d = ex * ex + ey * ey; if (d < bd) { bd = d; sg = ux * (y - ay) - uy * (x - ax) > 0 ? 1 : -1; } } sd[(j * sw + i) * 4] = Math.sqrt(bd) * sg / 1000; }
@@ -2094,6 +2112,10 @@ class Renderer {
     const y = this.A.y + this.A.sub / 24; if (this.licKey === null || Math.abs(this.licKey - y) >= 4 || this.licForce) { this.licKey = y; this.licForce = false; this.use(this.P.lic); this.set({ tC0: T.c0, tC1: T.c1, tNoise: T.noise, uDim: dim }); this.quad(this.F.lic, D.FX, D.FY); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, T.lic); gl.generateMipmap(gl.TEXTURE_2D); }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); this.stateDirty = false;
   }
+  lines(el, sl, slL) {   // geglättetes Linienfeld für Schneegrenze und ELA
+    const T = this.T, dim = [this.W, this.H]; this.use(this.P.line); this.set({ tBed: T.bed, tC0: T.c0, tAux: T.aux, uEla: el, uSl: sl, uSlL: slL, uDim: dim }); this.quad(this.F.l0, this.LW, this.LH);
+    for (const [i, o, d] of [['l0', 'l1', [1 / this.LW, 0]], ['l1', 'l0', [0, 1 / this.LH]]]) { this.use(this.P.blur); this.set({ tIn: T[i], uDir: d, uDim: dim }); this.quad(this.F[o], this.LW, this.LH); }
+  }
   camera() {
     const c = this.cam, cp = Math.cos(c.pitch), e = [c.t[0] + c.d * cp * Math.sin(c.yaw), c.t[1] + c.d * Math.sin(c.pitch), c.t[2] + c.d * cp * Math.cos(c.yaw)], as = this.cv.width / this.cv.height; this.fov = as < 1 ? 50 : 34; const f = 1 / Math.tan(this.fov * Math.PI / 360), n = Math.max(.02, c.d * .02), fr = 60;
     const z = norm(sub(e, c.t)), x = norm(cross3([0, 1, 0], z)), y = cross3(z, x), V = [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot3(x, e), -dot3(y, e), -dot3(z, e), 1], ox = -(this.offX || 0), oy = -(this.offY || 0), Pm = [f / as, 0, 0, 0, 0, f, 0, 0, ox, oy, (fr + n) / (n - fr), -1, 0, 0, 2 * fr * n / (n - fr), 0];
@@ -2101,9 +2123,10 @@ class Renderer {
   }
   resize(scale) { const c = this.cv, w = Math.round(c.clientWidth * scale), h = Math.round(c.clientHeight * scale); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; this.dirty = true; } this.dpr = scale; }
   draw(time) {
-    const gl = this.gl, T = this.T, o = this.o, dim = [this.W, this.H]; if (!this.A) return; if (this.stateDirty) this.update(); this.camera();
+    const gl = this.gl, T = this.T, o = this.o, dim = [this.W, this.H]; if (!this.A) return; const upd = this.stateDirty; if (upd) this.update(); this.camera();
+    const el = this.o.elFix || mixA(this.A.el, this.B.el, this.t), sl = this.o.slFix || el, slL = this.o.slLand || el.map(v => Math.min(4000, v + 210)); if (upd || !this.lineOk) { this.lines(el, o.same ? el : sl, slL); this.lineOk = true; }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, this.cv.width, this.cv.height); gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.BLEND); gl.depthMask(true);
-    const el = this.o.elFix || mixA(this.A.el, this.B.el, this.t), sl = this.o.slFix || mixA(this.A.sl, this.B.sl, this.t), com = { uDim: dim, uVP: this.VP, uCam: this.eye, uSun: this.sun, uExp: .45, uFog: .012, uTime: time, uLift: 0, tBed: T.bed, tC0: T.c0, tC1: T.c1, tN: T.n, tLic: T.lic, tAlb: T.alb, tAux: T.aux, tNoise: T.noise, tRamp: T.ramp, tSide: T.side, tLutA: this.la, tLutB: this.lb, uT: this.t, uPx: 2 * Math.tan(this.fov * Math.PI / 360) / this.cv.height, uMode: o.mode, uEla: el, uSl: sl, uLines: [o.ela, o.sl, 2.1 * this.dpr, o.preview], uZones: o.zones, uSnowOn: o.snow, uWet: o.wet, uSeason: o.land ? 1 : 0, tLand: this.landTex(o.land), uZs: o.zs || 0, uFallS: o.fallS || 0, uOver: o.over || 0, uCut: o.cut, uPlane: this.plane || [1, 0, 99, 0], uBase: 1650, uBaseF: 1650 };
+    const com = { uDim: dim, uVP: this.VP, uCam: this.eye, uSun: this.sun, uExp: .45, uFog: .012, uTime: time, uLift: 0, tBed: T.bed, tC0: T.c0, tC1: T.c1, tN: T.n, tLic: T.lic, tAlb: T.alb, tAux: T.aux, tNoise: T.noise, tRamp: T.ramp, tSide: T.side, tLutA: this.la, tLutB: this.lb, uT: this.t, uPx: 2 * Math.tan(this.fov * Math.PI / 360) / this.cv.height, uMode: o.mode, uEla: el, uSl: sl, uLines: [o.ela, o.sl, 2.1 * this.dpr, o.preview], uZones: o.zones, uSnowOn: o.snow, tLine: T.l0, uSame: o.same ? 1 : 0, uWet: o.wet, uSeason: o.land ? 1 : 0, tLand: this.landTex(o.land), uZs: o.zs || 0, uFallS: o.fallS || 0, uOver: o.over || 0, uCut: o.cut, uPlane: this.plane || [1, 0, 99, 0], uBase: 1650, uBaseF: 1650 };
     const lift = o.lift; com.uLift = lift;
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); this.use(this.P.terr); gl.bindVertexArray(this.grid.va); this.set({ ...com, uKind: 0 }); gl.drawElements(gl.TRIANGLES, this.grid.n, gl.UNSIGNED_INT, 0);
     if (lift > 0) { gl.uniform1i(this.cur.u.uKind.l, 1); gl.drawElements(gl.TRIANGLES, this.grid.n, gl.UNSIGNED_INT, 0); this.use(this.P.bot); this.set({ ...com, uKind: 2 }); gl.drawElements(gl.TRIANGLES, this.grid.n, gl.UNSIGNED_INT, 0); }
@@ -2177,24 +2200,24 @@ const gauss = x => Math.exp(-x * x / 2) / 2.5066, phi = x => { const t = 1 / (1 
 function monthly(a, sp) { const x = sp / 2 - .5, i = Math.floor(x), f = x - i, g = k => a[Math.max(0, Math.min(11, k))]; return g(i) * (1 - f) + g(i + 1) * f; }
 function weather(sp) { const s = S.season, h = Math.min(23, Math.floor(sp)), u = sp - h, T = monthly(s.T, sp), P = s.P[h >> 1], zs = 3160 + (T - 2.7) / lapse(sp), e = envl(u); return { T, P, zs, e, amt: zs > 3650 ? 0 : e * Math.min(1, .30 + P / 150) }; }
 function snowYear(s) {   // Schneewasser (m) je Zeitschritt: Gelände und Gletscher, dazu die Schneegrenze
-  const n = 400, land = new Float32Array(n), R_ = [], q = s.snaps, res = Float32Array.from({ length: n }, (_, i) => q[0].lut[i * 4]); s.col = R_; s.slT = []; s.slM = [];
+  const n = 400, land = new Float32Array(n), R_ = [], q = s.snaps, res = Float32Array.from({ length: n }, (_, i) => q[0].lut[i * 4]); s.col = R_; s.slT = []; s.slG = []; s.slM = [];
   for (let k = 0; k <= NT; k++) { const sp = k / SUBS, h = Math.min(23, Math.floor(sp)), u = sp - h, A = q[h].lut, B = q[h + 1].lut, W = cumE(u), o = new Float32Array(1600), days = 365 / NT;
     if (k) { const pm = (k - .5) / SUBS, hh = Math.min(23, Math.floor(pm)), T = monthly(s.T, pm), LR = lapse(pm), dd = .0031 - .0015 * seas(pm), dW = cumE(Math.min(1, k / SUBS - hh)) - cumE((k - 1) / SUBS - hh), P = s.P[hh >> 1] / 2000 * dW;
       for (let z = 0; z < 80; z++) { const H = 2000 + 25 * z, t = T - LR * (H - 3160), a = P * 1.35 * Math.max(.3, 1 + 4e-4 * (H - 3160)) * phi((2.7 - t) / 1.6), x = t / 3, pd = (3 * gauss(x) + t * phi(x)) * days; for (let b = 0; b < 5; b++) { const i = b * 80 + z; land[i] = Math.max(0, land[i] + a - dd * CLF[b] * pd); } } }
     const wt = 1 - Math.max(0, Math.min(1, (sp - 12) / 4)), rf = Math.max(0, 1 - sp / 3);
     for (let i = 0; i < n; i++) { const a = h ? A[i * 4] : 0, b = B[i * 4], g = Math.max(b > a ? a + (b - a) * W : a + (b - a) * u, res[i] * rf); o[i * 4 + 1] = Math.max(g, land[i] * wt); o[i * 4 + 2] = land[i]; }
     for (let b = 0; b < 5; b++) for (let z = 0; z < 80; z++) { const i = b * 80 + z, z2 = Math.max(0, z - 8.4), j = z2 | 0, f = z2 - j; const g = i4 => { const a = h ? A[i4 * 4] : 0, c = B[i4 * 4]; return Math.max(c > a ? a + (c - a) * W : a + (c - a) * u, res[i4] * rf); }; o[i * 4] = Math.max(land[i], z < 9 ? 0 : g(b * 80 + j) * (1 - f) + g(b * 80 + Math.min(79, j + 1)) * f); }
-    const sl = new Float32Array(5); for (let b = 0; b < 5; b++) { let z = 2000; for (let i = 78; i >= 0; i--) { const v0 = o[(b * 80 + i) * 4 + 1] - .01, v1 = o[(b * 80 + i + 1) * 4 + 1] - .01; if (v1 < 0) { z = 4000; break; } if (v0 < 0) { z = 2000 + 25 * (i + v0 / (v0 - v1)); break; } } sl[b] = z; }
+    const edge = (ch, thr) => { const e = new Float32Array(5); for (let b = 0; b < 5; b++) { let z = 2000; for (let i = 78; i >= 0; i--) { const v0 = o[(b * 80 + i) * 4 + ch] - thr, v1 = o[(b * 80 + i + 1) * 4 + ch] - thr; if (v1 < 0) { z = 4000; break; } if (v0 < 0) { z = 2000 + 25 * (i + v0 / (v0 - v1)); break; } } e[b] = z; } return e; }; const sl = edge(1, .01); s.slG.push(edge(0, .02));
     R_.push(o); s.slT.push(sl); s.slM.push(sl.reduce((a, v, b) => a + v * info.hw[b], 0)); }
 }
-function snowNow() { const s = S.season, x = Math.min(NT - .001, S.spos * SUBS), k = x | 0, f = x - k, a = s.col[k], b = s.col[k + 1], o = new Float32Array(1600); for (let i = 0; i < 1600; i++) o[i] = a[i] + (b[i] - a[i]) * f; R.o.land = S.land = o; R.o.slFix = mixA(s.slT[k], s.slT[k + 1], f); return s.slM[k] * (1 - f) + s.slM[k + 1] * f; }
+function snowNow() { const s = S.season, x = Math.min(NT - .001, S.spos * SUBS), k = x | 0, f = x - k, a = s.col[k], b = s.col[k + 1], o = new Float32Array(1600); for (let i = 0; i < 1600; i++) o[i] = a[i] + (b[i] - a[i]) * f; R.o.land = S.land = o; R.o.slFix = mixA(s.slT[k], s.slT[k + 1], f); R.o.slLand = mixA(s.slG[k], s.slG[k + 1], f); R.stateDirty = true; return s.slM[k] * (1 - f) + s.slM[k + 1] * f; }
 const rho = sp => sp < 14 ? .20 + .012 * sp : Math.min(.48, .37 + .02 * (sp - 14)), depth = z => { const q = (z - 2000) / 25, i = q | 0, f = q - i, o = 2 * 80 * 4 + 2; return (S.land[o + i * 4] * (1 - f) + S.land[o + (i + 1) * 4] * f) / rho(S.spos); };
 
 // ---------- Zustand zur Anzeige
 function stateOf() {
   let A, B, t; if (S.mode === 'zeit') { const lo = info.y0, hi = Math.max(lo, yMax()); S.pos = Math.max(lo, Math.min(hi, S.pos)); const a = Math.floor(S.pos), b = Math.min(hi, a + 1); A = near(a); B = years.get(b) || A; t = S.pos - a; if (A.y !== a) t = 0; }
   else { if (!S.season) return; const q = S.season.snaps, i = Math.min(23, Math.floor(S.spos)); A = q[i]; B = q[i + 1]; t = S.spos - i; }
-  if (!A) return; if (S.mode === 'jahr') S.slNow = snowNow(); else R.o.land = R.o.slFix = null; R.dirty = true; R.setState(A, B, t); S.A = A; S.B = B; S.t = t; readouts(); profDirty = true;
+  if (!A) return; if (S.mode === 'jahr') S.slNow = snowNow(); else R.o.land = R.o.slFix = R.o.slLand = null; R.dirty = true; R.setState(A, B, t); S.A = A; S.B = B; S.t = t; readouts(); profDirty = true;
 }
 const near = y => { if (years.has(y)) return years.get(y); for (let d = 1; d < 200; d++) { if (years.has(y + d)) return years.get(y + d); if (years.has(y - d)) return years.get(y - d); } };
 const mx = k => S.A.s[k] * (1 - S.t) + S.B.s[k] * S.t;
@@ -2259,14 +2282,14 @@ function drawProf() {
 }
 
 // ---------- Beschriftung im Raum
-const TERMS = { naehr: ['Nährgebiet', 'Oberhalb der Gleichgewichtslinie fällt im Jahr mehr Schnee, als schmilzt. Der Schnee wird unter seiner eigenen Last zu Firn und nach etwa zehn Jahren zu Gletschereis.'], zehr: ['Zehrgebiet', 'Unterhalb der Gleichgewichtslinie schmilzt mehr Eis, als liegen bleibt. Nur der Nachschub von oben hält die Zunge am Leben.'], zunge: ['Gletscherzunge', 'Hier endet der Gletscher. Fließt weniger Eis nach, als abschmilzt, zieht sich das Zungenende zurück.'], spalt: ['Gletscherspalten', 'Spalten reißen quer zur stärksten Dehnung auf: an Steilstufen quer zur Fließrichtung, am Rand schräg gegen die Fließrichtung, weil die Mitte schneller fließt.'], vorfeld: ['Gletschervorfeld', 'Diese Fläche war um 1850 noch von Eis bedeckt. Zurück bleiben Schutt, geschliffener Fels und die Wälle der Seitenmoränen.'], mor: ['Seitenmoräne', 'Schutt von den Talhängen und vom Untergrund, den der Gletscher an seinem Rand abgelagert hat. Der Wall zeigt, wie hoch das Eis einmal stand.'], ela: ['Gleichgewichtslinie (ELA)', 'Auf dieser Höhe gleichen sich Schneezuwachs und Schmelze über das Haushaltsjahr (Oktober bis September) genau aus. ELA steht für „equilibrium line altitude“.'], sl: ['Schneegrenze', 'Untere Grenze der geschlossenen Schneedecke auf dem Gletscher. Sie steigt vom Frühjahr bis Ende September an. Ihre höchste Lage zeigt die Gleichgewichtslinie.'] };
+const TERMS = { naehr: ['Nährgebiet', 'Oberhalb der Gleichgewichtslinie fällt im Jahr mehr Schnee, als schmilzt. Der Schnee wird unter seiner eigenen Last zu Firn und nach etwa zehn Jahren zu Gletschereis.'], zehr: ['Zehrgebiet', 'Unterhalb der Gleichgewichtslinie schmilzt mehr Eis, als liegen bleibt. Nur der Nachschub von oben hält die Zunge am Leben.'], zunge: ['Gletscherzunge', 'Hier endet der Gletscher. Fließt weniger Eis nach, als abschmilzt, zieht sich das Zungenende zurück.'], spalt: ['Gletscherspalten', 'Spalten reißen quer zur stärksten Dehnung auf: an Steilstufen quer zur Fließrichtung, am Rand schräg gegen die Fließrichtung, weil die Mitte schneller fließt.'], vorfeld: ['Gletschervorfeld', 'Diese Fläche war um 1850 noch von Eis bedeckt. Zurück bleiben Schutt, geschliffener Fels und die Wälle der Seitenmoränen.'], mor: ['Seitenmoräne', 'Schutt von den Talhängen und vom Untergrund, den der Gletscher an seinem Rand abgelagert hat. Der Wall zeigt, wie hoch das Eis einmal stand.'], ela: ['Gleichgewichtslinie (ELA)', 'Auf dieser Höhe gleichen sich Schneezuwachs und Schmelze über das Haushaltsjahr (Oktober bis September) genau aus. ELA steht für „equilibrium line altitude“.'], sl: ['Schneegrenze', 'Untere Grenze der geschlossenen Schneedecke. Sie steigt vom Frühjahr bis Ende September an. Auf dem Gletscher zeigt ihre höchste Lage die Gleichgewichtslinie. Auf Fels und Schutt schmilzt der Schnee früher, dort liegt sie im Sommer höher. Die Zahl gilt für den Gletscher.'] };
 const LB = {}; function label(id, cls, html) { let o = LB[id]; if (!o) { const e = document.createElement('div'), d = document.createElement('div'); e.className = 'lb ' + cls; d.className = 'ld'; $('labels').append(d, e); o = LB[id] = { e, d }; if (TERMS[id]) e.onclick = ev => { ev.stopPropagation(); popText(ev.clientX, ev.clientY, TERMS[id][0], TERMS[id][1]); }; } if (o.h !== html) { o.e.innerHTML = o.h = html; o.w = 0; } return o; }
-function lineAt(z) { const L = D.line; let tip = S.A.s.tip; for (let i = tip; i >= 0; i--) if (R.top(L.x[i], L.y[i]) >= z) return i; return -1; }
+function lineAt(z, all) { const L = D.line; let tip = all ? L.n - 1 : S.A.s.tip; for (let i = tip; i >= 0; i--) if (R.top(L.x[i], L.y[i]) >= z) return i; return -1; }
 let anchors = [], anKey = '', hidK = 0;
 function calcAnchors() {
   const L = D.line; let a = []; const at = (i, off) => { const j = Math.max(3, Math.min(L.n - 4, i)), tx = L.x[j + 3] - L.x[j - 3], ty = L.y[j + 3] - L.y[j - 3], l = Math.hypot(tx, ty); return [L.x[j] - ty / l * off, L.y[j] + tx / l * off]; };
   if (S.lines.e) { const i = lineAt(S.elaV); if (i > 0) a.push({ id: 'ela', c: 'e', p: at(i, 0), h: 78, t: 'Gleichgewichtslinie <small>' + hTxt(S.elaV) + '</small>' }); else a.push({ id: 'ela', c: 'e', p: [L.x[4], L.y[4]], h: 78, t: (S.elaV > 3600 ? 'Gleichgewichtslinie über dem Gletscher <small>' : 'Gleichgewichtslinie <small>') + hTxt(S.elaV) + '</small>' }); }
-  if (S.lines.s && !S.same && S.slV > 2010) { const i = lineAt(S.slV); if (i > 0) a.push({ id: 'sl', c: 's', p: at(i, 0), h: 44, t: 'Schneegrenze <small>' + hTxt(S.slV) + '</small>' }); }
+  if (S.lines.s && !S.same && S.slV > 2010) { const i = lineAt(S.slV, 1); if (i > 0) a.push({ id: 'sl', c: 's', p: at(i, 0), h: 44, t: 'Schneegrenze <small>' + hTxt(S.slV) + '</small>' }); }
   if (S.terms) { const tip = S.A.s.tip, e = Math.max(0, lineAt(S.elaV)); a.push({ id: 'zunge', c: '', p: at(tip, 0), h: 34, t: 'Gletscherzunge' }); if (e > 24) a.push({ id: 'naehr', c: '', p: at(e * .42 | 0, -150), h: 26, t: 'Nährgebiet' }); if (tip - e > 24) a.push({ id: 'zehr', c: '', p: at((tip + e) / 2 | 0, 0), h: 26, t: 'Zehrgebiet' });
     if (tip < 215) a.push({ id: 'vorfeld', c: '', p: at((tip + 243) / 2 | 0, 0), h: 26, t: 'Gletschervorfeld' }); a.push({ id: 'mor', c: '', p: S.morP || (S.morP = findMor()), h: 30, t: 'Seitenmoräne' }); const sp = findSpalt(); if (sp) a.push({ id: 'spalt', c: '', p: sp, h: 30, t: 'Spalten' }); }
   for (const p of info.peaks) a.push({ id: 'pk' + p[0], c: 'pk', p: [p[1], p[2]], h: 16, t: p[0] + ' ' + nf(p[3]) + ' m' }); if (R.o.cut === 1) a = a.filter(q => sideOf(q.p) < 40); if (R.o.cut === 2) a = a.filter(q => (q.p[0] * R.plane[0] + q.p[1] * R.plane[1]) / 1000 < R.plane[2] + .03); for (const q of a) q.z = R.top(q.p[0], q.p[1]) + (S.sec === 0 && R.o.lift && !/^pk|mor|vor/.test(q.id) ? R.o.lift : 0); anchors = a;
@@ -2356,7 +2379,7 @@ function frame(now) {
 function tickState(dt, now) {
   if (S.play && !S.drag) { if (S.mode === 'zeit') { const m = yMax(), g = yEndGoal(); S.pos = Math.min(m, S.pos + dt * 5 * S.speed); if (S.pos >= g - .001) play(false); } else if (S.season && !S.seasonBusy) { S.spos = Math.min(24, S.spos + dt * .4 * S.speed); if (S.spos >= 24) play(false); } stateOf(); tlDirty = true; }
   const L = R.o; if (Math.abs(L.lift - S.liftT) > .5) { L.lift += (S.liftT - L.lift) * (1 - Math.exp(-dt * 4)); if (Math.abs(L.lift - S.liftT) <= .5) L.lift = S.liftT; R.dirty = true; aK = ''; }
-  const moved = camStep(dt), jz = S.mode === 'jahr' && S.season, sp = S.spos; L.ela = S.lines.e; L.sl = S.lines.s && !S.same ? 1 : 0; L.wet = jz ? Math.max(0, Math.min(1, (sp - 15) / 6)) * (sp > 1 ? 1 : 0) : .55; { let f = 0, w = null; if (jz) { w = weather(sp); if (L.mode === 0) f = w.amt; } const k = 1 - Math.exp(-dt * 2.6), d = f - L.fall; if (Math.abs(d) > .004) { L.fall += d * k; R.dirty = true; } else L.fall = f; if (w) L.zs = w.zs; L.fallS = L.fall; const ov = Math.min(1, L.fall * 1.25) - (L.over || 0); if (Math.abs(ov) > .004) { L.over = (L.over || 0) + ov * (1 - Math.exp(-dt * .9)); R.dirty = true; } if (L.fall > .02 && !calm) R.dirty = true; }   // Schneefall läuft auch bei angehaltener Zeit weiter
+  const moved = camStep(dt), jz = S.mode === 'jahr' && S.season, sp = S.spos; L.ela = S.lines.e; L.sl = S.lines.s ? 1 : 0; if (L.same !== S.same) { L.same = S.same; R.stateDirty = true; } L.wet = jz ? Math.max(0, Math.min(1, (sp - 15) / 6)) * (sp > 1 ? 1 : 0) : .55; { let f = 0, w = null; if (jz) { w = weather(sp); if (L.mode === 0) f = w.amt; } const k = 1 - Math.exp(-dt * 2.6), d = f - L.fall; if (Math.abs(d) > .004) { L.fall += d * k; R.dirty = true; } else L.fall = f; if (w) L.zs = w.zs; L.fallS = L.fall; const ov = Math.min(1, L.fall * 1.25) - (L.over || 0); if (Math.abs(ov) > .004) { L.over = (L.over || 0) + ov * (1 - Math.exp(-dt * .9)); R.dirty = true; } if (L.fall > .02 && !calm) R.dirty = true; }   // Schneefall läuft auch bei angehaltener Zeit weiter
   { const ph = $('ui').hidden, a = ph ? 0 : ($('foot').offsetHeight + 20) / innerHeight * .8; R.offY = R.offY === undefined ? a : R.offY + (a - R.offY) * .2; if (Math.abs(a - R.offY) > .001) R.dirty = true; }
   const busy = moved || S.play || S.drag || L.lift !== S.liftT || L.fall > .02 && !calm; if (busy) idle = 0; else idle++; if (!D.keep) { if (busy && scaleM < scale) R.resize(scaleM); else if (idle > 8 || !scaleM) R.resize(scale); } else R.resize(scale); if (!R.dirty && !tlDirty && !profDirty) return; if (R.dirty) { const k = [S.A && S.A.y, S.A && S.A.sub, S.t.toFixed(1), S.lines.e, S.lines.s, S.terms, S.mode, S.same, L.lift | 0, L.cut, L.cut === 2 ? R.plane[2].toFixed(2) : 0, S.sy, S.elaV | 0].join(); if (k !== aK) { aK = k; calcAnchors(); }
     const t0 = performance.now(); R.draw(now / 1000); drawLabels(); if (busy && !D.keep && lastGap < 400) { frames++; if (frames > 12) { slow = slow * .88 + (lastGap > 24 ? .12 : 0); if (slow > .55 && scaleM > .7) { scaleM *= .86; slow = 0; frames = 0; if (scaleM < .9) scale = Math.min(scale, 1.5); } } }}

@@ -10,7 +10,7 @@ class Renderer {
     this.cam = { t: [6.2, 2.75, 5.6], d: 9, yaw: .6, pitch: .5 }; this.o = { mode: 0, lift: 0, cut: 0, cross: .5, ela: 1, sl: 1, zones: 0, snow: 1, wet: 0, fall: 0, preview: 0 };
     this.sun = (() => { const a = 150 * Math.PI / 180, e = 40 * Math.PI / 180; return [Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)]; })();
     this.P = {}; const mk = (n, v, f) => this.P[n] = this.prog(v, f, n);
-    mk('comp', VS_QUAD, FS_COMP); mk('norm', VS_QUAD, FS_NORM); mk('lic', VS_QUAD, FS_LIC); mk('terr', VS_TERR, FS_TERR); mk('bot', VS_TERR, FS_BOT); mk('curt', VS_CURT, FS_CURT); mk('sky', VS_QUAD, FS_SKY); mk('fall', VS_FALL, FS_FALL);
+    mk('comp', VS_QUAD, FS_COMP); mk('norm', VS_QUAD, FS_NORM); mk('lic', VS_QUAD, FS_LIC); mk('line', VS_QUAD, FS_LINE); mk('blur', VS_QUAD, FS_BLUR); mk('terr', VS_TERR, FS_TERR); mk('bot', VS_TERR, FS_BOT); mk('curt', VS_CURT, FS_CURT); mk('sky', VS_QUAD, FS_SKY); mk('fall', VS_FALL, FS_FALL);
     this.T = {}; this.statics(img); this.meshes(); this.cache = new Map(); this.licKey = null; this.dirty = true;
   }
   prog(vs, fs, n) {
@@ -48,7 +48,8 @@ class Renderer {
     const R = [['#d6f1f7', '#a5dbec', '#5fb8de', '#2b86c5', '#1c52a0', '#2b2378', '#1d0f45'], ['#20123f', '#5a1a78', '#a62c76', '#e4575b', '#fb9a5e', '#fde7a8'], ['#7c1021', '#b52b2b', '#d95f3f', '#f09a6b', '#f9cfb0', '#fdf3ea', '#fbfbfb', '#9cc9ec', '#2f7fcd'], ['#ffffff', '#ffffff']];
     this.ramps = R; const rd = new Uint8Array(256 * 4 * 4); R.forEach((r, j) => { for (let i = 0; i < 256; i++) { const u = i / 255 * (r.length - 1), k = Math.min(u | 0, r.length - 2), f = u - k; for (let c = 0; c < 3; c++) { const h = s => parseInt(s.slice(1 + c * 2, 3 + c * 2), 16); rd[(j * 256 + i) * 4 + c] = h(r[k]) * (1 - f) + h(r[k + 1]) * f; } rd[(j * 256 + i) * 4 + 3] = 255; } }); T.ramp = this.tex(256, 4, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, rd, 1);
     for (const k of ['c0', 'c1', 'n']) T[k] = this.tex(D.FX, D.FY, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, null, 1, k === 'n'); T.lic = this.tex(D.FX, D.FY, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, null, 1, 1);
-    this.F = { comp: this.fbo(T.c0, T.c1), n: this.fbo(T.n), lic: this.fbo(T.lic) };
+    const lw = this.LW = Math.ceil(D.FX / 2), lh = this.LH = Math.ceil(D.FY / 2); for (const k of ['l0', 'l1']) T[k] = this.tex(lw, lh, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, null, 1);
+    this.F = { l0: this.fbo(T.l0), l1: this.fbo(T.l1), comp: this.fbo(T.c0, T.c1), n: this.fbo(T.n), lic: this.fbo(T.lic) };
     // Seite der Mittellinie (für den Längsschnitt)
     const sw = 270, sh = 225, L = D.line, pts = []; const x0 = L.x[0], y0 = L.y[0]; for (let i = 0; i < 12; i++) pts.push([x0 * i / 12 - 1, y0 + 260 * (1 - i / 12)]); for (let i = 0; i < L.n; i += 2) pts.push([L.x[i], L.y[i]]); { const a = pts[pts.length - 3], c = pts[pts.length - 1]; const f = (this.W + 5 - c[0]) / Math.max(c[0] - a[0], 1); pts.push([this.W + 1, c[1] + (c[1] - a[1]) * f]); }
     this.linePts = pts; const sd = new Float32Array(sw * sh * 4); for (let j = 0; j < sh; j++) for (let i = 0; i < sw; i++) { const x = (i + .5) / sw * this.W, y = (j + .5) / sh * this.H; let bd = 1e18, sg = 1; for (let q = 0; q < pts.length - 1; q++) { const [ax, ay] = pts[q], [bx, by] = pts[q + 1], ux = bx - ax, uy = by - ay, l = ux * ux + uy * uy; let t = ((x - ax) * ux + (y - ay) * uy) / l; t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = x - ax - ux * t, ey = y - ay - uy * t, d = ex * ex + ey * ey; if (d < bd) { bd = d; sg = ux * (y - ay) - uy * (x - ax) > 0 ? 1 : -1; } } sd[(j * sw + i) * 4] = Math.sqrt(bd) * sg / 1000; }
@@ -86,6 +87,10 @@ class Renderer {
     const y = this.A.y + this.A.sub / 24; if (this.licKey === null || Math.abs(this.licKey - y) >= 4 || this.licForce) { this.licKey = y; this.licForce = false; this.use(this.P.lic); this.set({ tC0: T.c0, tC1: T.c1, tNoise: T.noise, uDim: dim }); this.quad(this.F.lic, D.FX, D.FY); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, T.lic); gl.generateMipmap(gl.TEXTURE_2D); }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); this.stateDirty = false;
   }
+  lines(el, sl, slL) {   // geglättetes Linienfeld für Schneegrenze und ELA
+    const T = this.T, dim = [this.W, this.H]; this.use(this.P.line); this.set({ tBed: T.bed, tC0: T.c0, tAux: T.aux, uEla: el, uSl: sl, uSlL: slL, uDim: dim }); this.quad(this.F.l0, this.LW, this.LH);
+    for (const [i, o, d] of [['l0', 'l1', [1 / this.LW, 0]], ['l1', 'l0', [0, 1 / this.LH]]]) { this.use(this.P.blur); this.set({ tIn: T[i], uDir: d, uDim: dim }); this.quad(this.F[o], this.LW, this.LH); }
+  }
   camera() {
     const c = this.cam, cp = Math.cos(c.pitch), e = [c.t[0] + c.d * cp * Math.sin(c.yaw), c.t[1] + c.d * Math.sin(c.pitch), c.t[2] + c.d * cp * Math.cos(c.yaw)], as = this.cv.width / this.cv.height; this.fov = as < 1 ? 50 : 34; const f = 1 / Math.tan(this.fov * Math.PI / 360), n = Math.max(.02, c.d * .02), fr = 60;
     const z = norm(sub(e, c.t)), x = norm(cross3([0, 1, 0], z)), y = cross3(z, x), V = [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot3(x, e), -dot3(y, e), -dot3(z, e), 1], ox = -(this.offX || 0), oy = -(this.offY || 0), Pm = [f / as, 0, 0, 0, 0, f, 0, 0, ox, oy, (fr + n) / (n - fr), -1, 0, 0, 2 * fr * n / (n - fr), 0];
@@ -93,9 +98,10 @@ class Renderer {
   }
   resize(scale) { const c = this.cv, w = Math.round(c.clientWidth * scale), h = Math.round(c.clientHeight * scale); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; this.dirty = true; } this.dpr = scale; }
   draw(time) {
-    const gl = this.gl, T = this.T, o = this.o, dim = [this.W, this.H]; if (!this.A) return; if (this.stateDirty) this.update(); this.camera();
+    const gl = this.gl, T = this.T, o = this.o, dim = [this.W, this.H]; if (!this.A) return; const upd = this.stateDirty; if (upd) this.update(); this.camera();
+    const el = this.o.elFix || mixA(this.A.el, this.B.el, this.t), sl = this.o.slFix || el, slL = this.o.slLand || el.map(v => Math.min(4000, v + 210)); if (upd || !this.lineOk) { this.lines(el, o.same ? el : sl, slL); this.lineOk = true; }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, this.cv.width, this.cv.height); gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.BLEND); gl.depthMask(true);
-    const el = this.o.elFix || mixA(this.A.el, this.B.el, this.t), sl = this.o.slFix || mixA(this.A.sl, this.B.sl, this.t), com = { uDim: dim, uVP: this.VP, uCam: this.eye, uSun: this.sun, uExp: .45, uFog: .012, uTime: time, uLift: 0, tBed: T.bed, tC0: T.c0, tC1: T.c1, tN: T.n, tLic: T.lic, tAlb: T.alb, tAux: T.aux, tNoise: T.noise, tRamp: T.ramp, tSide: T.side, tLutA: this.la, tLutB: this.lb, uT: this.t, uPx: 2 * Math.tan(this.fov * Math.PI / 360) / this.cv.height, uMode: o.mode, uEla: el, uSl: sl, uLines: [o.ela, o.sl, 2.1 * this.dpr, o.preview], uZones: o.zones, uSnowOn: o.snow, uWet: o.wet, uSeason: o.land ? 1 : 0, tLand: this.landTex(o.land), uZs: o.zs || 0, uFallS: o.fallS || 0, uOver: o.over || 0, uCut: o.cut, uPlane: this.plane || [1, 0, 99, 0], uBase: 1650, uBaseF: 1650 };
+    const com = { uDim: dim, uVP: this.VP, uCam: this.eye, uSun: this.sun, uExp: .45, uFog: .012, uTime: time, uLift: 0, tBed: T.bed, tC0: T.c0, tC1: T.c1, tN: T.n, tLic: T.lic, tAlb: T.alb, tAux: T.aux, tNoise: T.noise, tRamp: T.ramp, tSide: T.side, tLutA: this.la, tLutB: this.lb, uT: this.t, uPx: 2 * Math.tan(this.fov * Math.PI / 360) / this.cv.height, uMode: o.mode, uEla: el, uSl: sl, uLines: [o.ela, o.sl, 2.1 * this.dpr, o.preview], uZones: o.zones, uSnowOn: o.snow, tLine: T.l0, uSame: o.same ? 1 : 0, uWet: o.wet, uSeason: o.land ? 1 : 0, tLand: this.landTex(o.land), uZs: o.zs || 0, uFallS: o.fallS || 0, uOver: o.over || 0, uCut: o.cut, uPlane: this.plane || [1, 0, 99, 0], uBase: 1650, uBaseF: 1650 };
     const lift = o.lift; com.uLift = lift;
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); this.use(this.P.terr); gl.bindVertexArray(this.grid.va); this.set({ ...com, uKind: 0 }); gl.drawElements(gl.TRIANGLES, this.grid.n, gl.UNSIGNED_INT, 0);
     if (lift > 0) { gl.uniform1i(this.cur.u.uKind.l, 1); gl.drawElements(gl.TRIANGLES, this.grid.n, gl.UNSIGNED_INT, 0); this.use(this.P.bot); this.set({ ...com, uKind: 2 }); gl.drawElements(gl.TRIANGLES, this.grid.n, gl.UNSIGNED_INT, 0); }
