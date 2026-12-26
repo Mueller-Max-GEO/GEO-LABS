@@ -56,13 +56,13 @@ function snowYear(s) {   // Schneewasser (m) je Zeitschritt: Gelände und Gletsc
     if (k) { const pm = (k - .5) / SUBS, hh = Math.min(23, Math.floor(pm)), T = monthly(s.T, pm), LR = lapse(pm), dd = .0031 - .0015 * seas(pm), dW = cumE(Math.min(1, k / SUBS - hh)) - cumE((k - 1) / SUBS - hh), P = s.P[hh >> 1] / 2000 * dW;
       for (let z = 0; z < 80; z++) { const H = 2000 + 25 * z, t = T - LR * (H - 3160), a = P * 1.35 * Math.max(.3, 1 + 4e-4 * (H - 3160)) * phi((2.7 - t) / 1.6), x = t / 3, pd = (3 * gauss(x) + t * phi(x)) * days; for (let b = 0; b < 5; b++) { const i = b * 80 + z; land[i] = Math.max(0, land[i] + a - dd * CLF[b] * pd); } } }
     const wt = 1 - Math.max(0, Math.min(1, (sp - 12) / 4)), rf = Math.max(0, 1 - sp / 3);
-    for (let i = 0; i < n; i++) { const a = h ? A[i * 4] : 0, b = B[i * 4], g = Math.max(b > a ? a + (b - a) * W : a + (b - a) * u, res[i] * rf); o[i * 4 + 1] = Math.max(g, land[i] * wt); }
+    for (let i = 0; i < n; i++) { const a = h ? A[i * 4] : 0, b = B[i * 4], g = Math.max(b > a ? a + (b - a) * W : a + (b - a) * u, res[i] * rf); o[i * 4 + 1] = Math.max(g, land[i] * wt); o[i * 4 + 2] = land[i]; }
     for (let b = 0; b < 5; b++) for (let z = 0; z < 80; z++) { const i = b * 80 + z, z2 = Math.max(0, z - 8.4), j = z2 | 0, f = z2 - j; const g = i4 => { const a = h ? A[i4 * 4] : 0, c = B[i4 * 4]; return Math.max(c > a ? a + (c - a) * W : a + (c - a) * u, res[i4] * rf); }; o[i * 4] = Math.max(land[i], z < 9 ? 0 : g(b * 80 + j) * (1 - f) + g(b * 80 + Math.min(79, j + 1)) * f); }
     const sl = new Float32Array(5); for (let b = 0; b < 5; b++) { let z = 2000; for (let i = 78; i >= 0; i--) { const v0 = o[(b * 80 + i) * 4 + 1] - .01, v1 = o[(b * 80 + i + 1) * 4 + 1] - .01; if (v1 < 0) { z = 4000; break; } if (v0 < 0) { z = 2000 + 25 * (i + v0 / (v0 - v1)); break; } } sl[b] = z; }
     R_.push(o); s.slT.push(sl); s.slM.push(sl.reduce((a, v, b) => a + v * info.hw[b], 0)); }
 }
 function snowNow() { const s = S.season, x = Math.min(NT - .001, S.spos * SUBS), k = x | 0, f = x - k, a = s.col[k], b = s.col[k + 1], o = new Float32Array(1600); for (let i = 0; i < 1600; i++) o[i] = a[i] + (b[i] - a[i]) * f; R.o.land = S.land = o; R.o.slFix = mixA(s.slT[k], s.slT[k + 1], f); return s.slM[k] * (1 - f) + s.slM[k + 1] * f; }
-const rho = sp => sp < 14 ? .20 + .012 * sp : Math.min(.48, .37 + .02 * (sp - 14)), depth = z => { const q = (z - 2000) / 25, i = q | 0, f = q - i, o = 2 * 80 * 4; return (S.land[o + i * 4] * (1 - f) + S.land[o + (i + 1) * 4] * f) / rho(S.spos); };
+const rho = sp => sp < 14 ? .20 + .012 * sp : Math.min(.48, .37 + .02 * (sp - 14)), depth = z => { const q = (z - 2000) / 25, i = q | 0, f = q - i, o = 2 * 80 * 4 + 2; return (S.land[o + i * 4] * (1 - f) + S.land[o + (i + 1) * 4] * f) / rho(S.spos); };
 
 // ---------- Zustand zur Anzeige
 function stateOf() {
@@ -85,7 +85,7 @@ function readouts() {
   if (!S.own && !S.pend) { const i = Math.min(info.nyears - 1, Math.max(0, (S.mode === 'zeit' ? Math.round(S.pos) : S.sy) - info.y0)), c = S.cl[i]; $('rT').value = c[0]; $('rP').value = c[1] * 100; $('oT').textContent = nf(S.refM + c[0], 1) + ' °C'; $('oP').textContent = sg(c[1] * 100, 0) + ' %'; }
   const bl = S.mode === 'jahr' ? 'Bilanz bisher' : 'Jahresbilanz', st = [['Länge', nf(mx('len'), 1) + ' km'], ['Fläche', nf(mx('area'), 1) + ' km²'], ['Volumen', nf(mx('vol'), 2) + ' km³'], ['Größte Dicke', nf(mx('hmax')) + ' m'], ['Zungenende', nf(Math.round(mx('tz') / 10) * 10) + ' m'], [bl, sg(mx('b'), 1) + ' m']];
   if (S.mode === 'jahr') st.splice(0, 6, ...[2000, 2500, 3000, 3500].map(z => ['auf ' + nf(z) + ' m', nf(depth(z), 1) + ' m']), [bl, sg(mx('b'), 1) + ' m']);
-  $('stats').innerHTML = (S.mode === 'jahr' ? '<p>Schneehöhe im Gelände</p>' : '') + st.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+  $('stats').innerHTML = (S.mode === 'jahr' ? '<p>Neuer Schnee im Gelände</p>' : '') + st.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
 }
 
 // ---------- Zeitleiste (zugleich Diagramm: Höhe über Zeit)
@@ -159,7 +159,7 @@ function place(x, y) { const p = $('pop'); p.hidden = false; const w = p.offsetW
 function popText(x, y, t, s) { $('pop').innerHTML = `<b>${t}</b>${s}`; place(x, y); }
 function probe(cx, cy) {
   const q = R.pick(cx / innerWidth, cy / innerHeight); if (!q) { $('pop').hidden = true; return; } const X = q.p[0] * 1000, Y = q.p[2] * 1000, g = R.ground(X, Y), T = R.top(X, Y), s = S.t > .5 ? S.B : S.A, k = (Math.min(D.NY - 1, Y / D.DX | 0) * D.NX + Math.min(D.NX - 1, X / D.DX | 0)) * 4, dc = c => { const v = (c - 128) / 127; return v * v * 300; }, th = T - g, r = [['Meereshöhe', nf(T) + ' m']];
-  if (th > 2) { r.push(['Eisdicke', nf(th) + ' m'], ['Fließbewegung', nf(Math.hypot(dc(s.t1[k]), dc(s.t1[k + 1]))) + ' m im Jahr'], [S.mode === 'jahr' ? 'Bilanz seit Oktober' : 'Jahresbilanz', sg(s.t1[k + 3] / 255 * 12 - 8, 1) + ' m']); } const zi = Math.max(0, Math.min(79, Math.round((T - 2000) / 25))), jr = S.mode === 'jahr', sn = jr ? S.land[(2 * 80 + zi) * 4 + (th > 2 ? 1 : 0)] : th > 2 ? s.lut[(2 * 80 + zi) * 4] : 0; if (sn > .005) r.push(['Schneehöhe etwa', nf(sn / (jr ? rho(S.spos) : .48), 1) + ' m']);
+  if (th > 2) { r.push(['Eisdicke', nf(th) + ' m'], ['Fließbewegung', nf(Math.hypot(dc(s.t1[k]), dc(s.t1[k + 1]))) + ' m im Jahr'], [S.mode === 'jahr' ? 'Bilanz seit Oktober' : 'Jahresbilanz', sg(s.t1[k + 3] / 255 * 12 - 8, 1) + ' m']); } const zi = Math.max(0, Math.min(79, Math.round((T - 2000) / 25))), jr = S.mode === 'jahr', sn = jr ? S.land[(2 * 80 + zi) * 4 + (th > 2 ? 1 : 2)] : th > 2 ? s.lut[(2 * 80 + zi) * 4] : 0; if (sn > .005) r.push(['Schneehöhe etwa', nf(sn / (jr && !(th > 2 && S.spos < 3) ? rho(S.spos) : .48), 1) + ' m']);
   $('pop').innerHTML = `<b>${th > 2 ? 'Gletscher' : 'Eisfreies Gelände'}</b><dl>${r.map(a => `<dt>${a[0]}</dt><dd>${a[1]}</dd>`).join('')}</dl>`; place(cx, cy);
 }
 
@@ -198,7 +198,7 @@ function syncTog() { [...$('tog').children].forEach(b => b.setAttribute('aria-pr
 function play(v) { if (v && S.mode === 'zeit' && S.pos >= yEndGoal() - .01) S.pos = isOwn() ? S.ownFrom : info.y0; if (v && S.mode === 'jahr' && S.spos >= 23.99) S.spos = 0; S.play = v; $('pi').setAttribute('d', v ? 'M6 4h4v16H6zM14 4h4v16h-4z' : 'M7 4l14 8-14 8z'); $('play').setAttribute('aria-label', v ? 'Pause' : 'Abspielen'); }
 const SP = [['½×', .5], ['1×', 1], ['2×', 2]];
 function setMode(m) {
-  if (m === S.mode) return; S.mode = m; play(false); [...$('mode').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.m === m)); $('ystep').hidden = m !== 'jahr'; lastR = '';
+  if (m === S.mode) return; S.mode = m; R.o.fall = R.o.fallS = R.o.over = 0; play(false); [...$('mode').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.m === m)); $('ystep').hidden = m !== 'jahr'; lastR = '';
   if (m === 'jahr') { S.sy = Math.max(info.y0 + 1, Math.round(S.pos)); S.seasonOwn = false; S.season = null; S.spos = 0; S.autoYear = true; askSeason(); } else { if (S.seasonOwn && S.own) { S.pos = S.sy - 1; const o = S.own; S.own = null; startOwn(o); } else { S.pos = S.sy; if (S.hist < info.yEnd && !isOwn()) resumeHist(); } S.seasonOwn = false; stateOf(); } tlDirty = true;
 }
 let clT = 0;
