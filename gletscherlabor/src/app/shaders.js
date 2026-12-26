@@ -63,11 +63,11 @@ void main(){ ivec2 sz=textureSize(tBed,0); ivec2 p=min(ivec2(aP),sz-1); vec4 c=t
   wp=vec3(q.x*uDim.x,y+ZR,q.y*uDim.y)*.001; gl_Position=uVP*vec4(wp,1.); }`;
 
 const GLSL_LIGHT = `
-uniform vec3 uSun,uCam; uniform float uExp,uFog,uTime;
+uniform vec3 uSun,uCam; uniform float uExp,uFog,uTime,uOver;   // uOver: Bewölkung bei Schneefall
 const vec3 SUNC=vec3(3.75,3.42,2.92), SKYC=vec3(.27,.42,.70);
 vec3 tone(vec3 x){ x*=uExp; x=clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); return pow(x,vec3(1./2.2)); }
-vec3 skyc(vec3 d){ float h=clamp(d.y*1.15+.18,0.,1.); vec3 c=mix(vec3(.74,.83,.92),vec3(.16,.33,.60),pow(h,.62)); float s=max(dot(d,uSun),0.); return c+vec3(1.,.85,.6)*(pow(s,420.)*2.+pow(s,14.)*.10); }
-vec3 haze(vec3 c,vec3 p){ vec3 d=p-uCam; float r=length(d); float f=1.-exp(-max(r-4.,0.)*uFog); return mix(c,vec3(.60,.71,.84),clamp(f,0.,.75)); }
+vec3 skyc(vec3 d){ float h=clamp(d.y*1.15+.18,0.,1.); vec3 c=mix(vec3(.74,.83,.92),vec3(.16,.33,.60),pow(h,.62)); float s=max(dot(d,uSun),0.); c+=vec3(1.,.85,.6)*(pow(s,420.)*2.+pow(s,14.)*.10); return mix(c,vec3(.50,.565,.64)*(.82+.25*h),uOver*.85); }
+vec3 haze(vec3 c,vec3 p){ vec3 d=p-uCam; float r=length(d); float f=1.-exp(-max(r-4.+uOver*2.,0.)*(uFog+uOver*.022)); return mix(c,mix(vec3(.60,.71,.84),vec3(.60,.66,.73),uOver),clamp(f,0.,.75)); }
 `;
 const GLSL_CUT = `
 uniform int uCut; uniform sampler2D tSide; uniform vec4 uPlane;     // 0 kein Schnitt, 1 Längsschnitt, 2 Querschnitt
@@ -80,7 +80,7 @@ vec3 ramp(sampler2D t,float x,float row){ return texture(t,vec2(clamp(x,.004,.99
 const FS_TERR = GLSL_COMMON + GLSL_LIGHT + GLSL_CUT + GLSL_RAMP + `
 in vec3 wp; in vec2 uv; in float vIce; out vec4 o;
 uniform sampler2D tC0,tC1,tN,tLic,tAlb,tAux,tNoise,tRamp,tLutA,tLutB; uniform float uLift,uT,uPx,uSnowOn; uniform int uKind,uMode;
-uniform float uEla[5],uSl[5]; uniform vec4 uLines; uniform float uZones,uWet;   // uLines: ELA an, Schneegrenze an, Strichbreite px, ELA ist Vorschau
+uniform float uEla[5],uSl[5]; uniform vec4 uLines; uniform float uZones,uWet,uSeason,uZs,uFallS; uniform sampler2D tLand;   // uLines: ELA an, Schneegrenze an, Strichbreite px, ELA ist Vorschau
 vec3 lut(float z,float c){ float q=clamp((z-2000.)/25.,0.,78.999); int i=int(q); float f=fract(q); c=clamp(c,0.,3.999); int b=int(c); float g=fract(c);
   #define TX(t) mix(mix(texelFetch(t,ivec2(i,b),0).rgb,texelFetch(t,ivec2(i+1,b),0).rgb,f),mix(texelFetch(t,ivec2(i,b+1),0).rgb,texelFetch(t,ivec2(i+1,b+1),0).rgb,f),g)
   return mix(TX(tLutA),TX(tLutB),uT); }
@@ -99,9 +99,12 @@ void main(){
   vec2 sl=n4.xy; if(bedView)sl*=1.; float slope=atan(length(sl));
   // --- Schnee und Firn aus dem Massenbilanzmodell (Höhe x Besonnung)
   float cl=mix(cls(aux.b*1.25)*.75+cS*.25,cS,ice);
-  vec3 L3=lut(z+(nB.r-.5)*46.+(nA.r-.5)*30.-(1.-ice)*210.,cl); float shed=1.-smoothstep(.66,1.02,slope+(nA.g-.5)*.35+(nC.r-.5)*.2);
+  float zn=z+(nB.r-.5)*46.+(nA.r-.5)*30.; vec3 L3=lut(z+(nB.r-.5)*46.+(nA.r-.5)*30.-(1.-ice)*210.,cl); if(uSeason>.5){ float q=clamp((zn-2000.)/25.,0.,78.999); int i=int(q),b=int(clamp(cl,0.,3.999)); float f=fract(q),g=clamp(cl,0.,3.999)-float(b);
+    vec2 s=mix(mix(texelFetch(tLand,ivec2(i,b),0).rg,texelFetch(tLand,ivec2(i+1,b),0).rg,f),mix(texelFetch(tLand,ivec2(i,b+1),0).rg,texelFetch(tLand,ivec2(i+1,b+1),0).rg,f),g); L3.r=mix(s.r,s.g,ice); }
+  float dust=uSeason*uFallS*smoothstep(uZs-60.,uZs+120.,z); float shed=1.-smoothstep(.66+.16*dust,1.02+.16*dust,slope+(nA.g-.5)*.35+(nC.r-.5)*.2);
   float sn=L3.r*(uSnowOn)*mix(shed,1.,ice*.55)*(1.+n4.z*.9*(1.-ice)); if(bedView)sn=0.; if(uMode>0)sn*=ice;
-  float cov=smoothstep(.0,.05+.12*(1.-ice),sn-.022*nA.b-(1.-ice)*.06*nC.b); float firn=smoothstep(.05,.7,L3.g-.5*nA.b*.6)*ice*uSnowOn;
+  float thin=mix(.12,.03,uSeason); float cov=smoothstep(.0,.05+thin*(1.-ice),sn-.022*nA.b*(1.-.6*uSeason)-(1.-ice)*thin*.5*(nC.b*.6+nA.r*.6+.35*clamp(-n4.z*3.,0.,1.)));
+  sl=mix(sl,textureLod(tN,uv,2.4).xy,.62*cov*smoothstep(.10,.9,sn)*(1.-.5*ice)*uSeason);   /* hoher Schnee glättet das Kleinrelief */  float firn=smoothstep(.05,.7,L3.g-.5*nA.b*.6)*ice*uSnowOn;
   // --- Gestein und Schutt
   vec3 rock=texture(tAlb,uv).rgb; { float g=dot(rock,vec3(.3,.55,.15)); rock=mix(vec3(g),rock,1.12)*mix(.62,1.0,smoothstep(.05,.32,g)); } float det=(nC.b-.5)*.42*smoothstep(4.,1.,pxm)+(nC.r-.5)*.5*smoothstep(9.,1.5,pxm)+(nD.b-.5)*.4*smoothstep(1.,.15,pxm)+(nA.b-.5)*.40*smoothstep(24.,5.,pxm); rock*=1.+det*.75;
   float till=smoothstep(.8,3.5,c0.y+(nA.r-.5)*1.5)*(1.-ice); vec3 tillc=vec3(.215,.20,.18)*(.72+.55*nC.b+.3*(nA.b-.5)); rock=mix(rock,tillc,till*.8);
@@ -139,7 +142,7 @@ void main(){
   if(bedView)ao*=mix(1.,.72,smoothstep(1.,8.,c0.x));
   vec3 amb=SKYC*(.36+.64*N.y)*ao+vec3(.20,.18,.15)*(1.-N.y)*.8; amb+=vec3(.17,.205,.26)*so*.42;
   if(bedView)sh*=mix(1.,.8,smoothstep(1.,8.,c0.x));
-  vec3 col=alb*(SUNC*dif*sh+amb); 
+  amb*=1.+.22*uOver; vec3 col=alb*(SUNC*dif*sh*(1.-.24*uOver)+amb); 
   vec3 V=normalize(uCam-wp),Hh=normalize(V+uSun); float wet=ice*(1.-cov)*(1.-mor); float fr=pow(1.-max(dot(N,V),0.),4.);
   col+=(SUNC*sh*pow(max(dot(N,Hh),0.),60.)*.16+skyc(reflect(-V,N))*fr*.18)*wet;
   if(cov>.4&&pxm<2.5){ float g=texture(tNoise,P/5.3).a; float sp=pow(max(dot(N,Hh),0.),6.)*step(.985,fract(g*7.+dot(V.xz,vec2(9.,13.)))); col+=sp*sh*2.2*smoothstep(2.5,.3,pxm); }
@@ -176,6 +179,9 @@ void main(){ if(uSide==1&&cutd(uv,wp)>0.001)discard; float y=hh.z; vec3 dx=dFdx(
 const FS_SKY = GLSL_COMMON + GLSL_LIGHT + `in vec2 v; out vec4 o; uniform mat4 uIVP; void main(){ vec4 p=uIVP*vec4(v*2.-1.,1.,1.); vec3 d=normalize(p.xyz/p.w-uCam); vec3 c=skyc(d); float g=smoothstep(.0,-.55,d.y); c=mix(c,vec3(.33,.42,.53),g*.85); float n=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453); o=vec4(pow(c,vec3(1./1.35))+(n-.5)/255.,1.); }`;
 
 // 7) Schneefall
-const VS_FALL = GLSL_COMMON + `layout(location=0) in vec3 aR; uniform mat4 uVP; uniform vec3 uCam,uTgt; uniform float uTime,uAmt,uBox,uDpr; out float a;
-void main(){ vec3 r=aR; vec3 q=r*uBox; q.y-=uTime*uBox*(.10+.05*r.x); q.x+=sin(uTime*.7+r.z*40.)*uBox*.012+uTime*uBox*.02; vec3 c=mix(uCam,uTgt,.35); q=mod(q-c+uBox*.5,uBox)+c-uBox*.5; gl_Position=uVP*vec4(q,1.); float d=gl_Position.w; gl_PointSize=clamp(uBox*9./d,1.,5.)*uDpr; a=step(fract(r.x*17.+r.y*31.),uAmt)*smoothstep(0.,uBox*.12,d); if(a<=0.)gl_Position=vec4(2.,2.,2.,1.); }`;
-const FS_FALL = GLSL_HEAD + `in float a; out vec4 o; void main(){ float r=length(gl_PointCoord-.5); o=vec4(1.,1.,1.,a*.8*smoothstep(.5,.15,r)); }`;
+const VS_FALL = GLSL_COMMON + `layout(location=0) in vec3 aR; uniform mat4 uVP; uniform vec3 uCam,uTgt; uniform float uTime,uAmt,uBox,uDpr,uZs; out float a; out float soft;
+void main(){ vec3 r=aR; float k=fract(r.x*17.3+r.y*31.7),v=.75+.5*fract(r.z*23.1); vec3 c=mix(uCam,uTgt,.42);
+  vec3 dr=vec3(uTime*.022*v+sin(uTime*(.5+.5*k)+r.z*40.)*.008,-uTime*.105*v,uTime*.009+cos(uTime*(.45+.4*k)+r.x*40.)*.008);
+  vec3 q=(fract(r+dr-c/uBox)-.5)*uBox+c; gl_Position=uVP*vec4(q,1.); float d=gl_Position.w; float s=uBox*(2.0+3.4*k)/max(d,.001); soft=smoothstep(5.,9.,s); gl_PointSize=clamp(s,2.,11.)*uDpr;
+  a=clamp((uAmt*1.12-fract(r.y*91.7+r.z*13.3))/.12,0.,1.)*smoothstep(0.,uBox*.10,d)*smoothstep(uZs-120.,uZs+90.,q.y*1000.)*step(1.7,q.y); if(a<=.01)gl_Position=vec4(2.,2.,2.,1.); }`;
+const FS_FALL = GLSL_HEAD + `in float a; in float soft; out vec4 o; void main(){ float r=length(gl_PointCoord-.5); vec3 c=mix(vec3(.50,.61,.75),vec3(1.),smoothstep(.46,.26,r)); o=vec4(c,a*mix(.95,.6,soft)*smoothstep(.5,mix(.34,.12,soft),r)); }`;

@@ -11,6 +11,7 @@ Die Seite ist eine einzige Datei (rund 7 MB) und läuft auch ohne Internet. Nöt
 
 - **Zeitraffer 1850–2025** mit gemessenem Klima, vor und zurück verschiebbar. Die Zeitleiste zeigt zugleich die ELA jedes Jahres, die weißen Punkte sind Messwerte.
 - **Jahreslauf:** ein Haushaltsjahr (Oktober bis September) durchgehen. Die Schneegrenze (blau) steigt im Sommer zur ELA (rot) auf.
+- **Schneefall:** Im Jahreslauf fallen Flocken oberhalb der jeweiligen Schneefallgrenze, und die Schneedecke wächst auf Gelände und Gletscher von oben nach unten (eine Schneefallperiode je Halbmonat, Mengen aus den Monatswerten).
 - **Eigenes Klima:** Regler für Temperatur und Niederschlag, ab jedem Jahr.
 - **Ansichten:** natürlich, Eisdicke, Fließbewegung, Massenbilanz, Nähr- und Zehrgebiet.
 - **Modell:** Längsschnitt, Querschnitt, Gletscher vom Felsbett abheben, Längsprofil, Fachbegriffe zum Anklicken. Ein Klick auf das Gelände zeigt Höhe, Eisdicke und Bewegung an dieser Stelle.
