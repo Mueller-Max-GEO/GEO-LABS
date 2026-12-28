@@ -36,7 +36,7 @@ vec3 wo(vec2 uv,float per,float sd){ vec2 p=uv*per, i=floor(p), f=fract(p); floa
   return vec3(sqrt(a),sqrt(b),fract(id*7.31)); }`;
 const fsq=new THREE.Mesh(new THREE.PlaneGeometry(2,2)), fsCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
 function bake(w,h,main,o={}){
-  const rt=new THREE.WebGLRenderTarget(w,h,{type:o.half?THREE.HalfFloatType:THREE.UnsignedByteType,minFilter:THREE.LinearMipmapLinearFilter,magFilter:THREE.LinearFilter,generateMipmaps:true,depthBuffer:false,wrapS:THREE.RepeatWrapping,wrapT:o.clampT?THREE.ClampToEdgeWrapping:THREE.RepeatWrapping,anisotropy:o.aniso||8});
+  const rt=new THREE.WebGLRenderTarget(w,h,{type:o.half?THREE.HalfFloatType:THREE.UnsignedByteType,minFilter:THREE.LinearMipmapLinearFilter,magFilter:THREE.LinearFilter,generateMipmaps:true,depthBuffer:false,wrapS:THREE.RepeatWrapping,wrapT:o.clampT?THREE.ClampToEdgeWrapping:THREE.RepeatWrapping,anisotropy:o.aniso||4});
   const m=new THREE.ShaderMaterial({uniforms:o.uniforms||{},vertexShader:'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.0,1.0); }',fragmentShader:`precision highp float; precision highp int; varying vec2 vUv; ${GEN}\n${main}`,depthTest:false,depthWrite:false});
   fsq.material=m; const tm=renderer.toneMapping; renderer.toneMapping=THREE.NoToneMapping; renderer.setRenderTarget(rt); renderer.render(fsq,fsCam); renderer.setRenderTarget(null); renderer.toneMapping=tm; m.dispose(); return rt.texture; }
 const TS=LOWQ?512:1024;
@@ -62,8 +62,8 @@ vec3 skyCol(vec3 d){ float h=d.y; vec3 S=vec3(${fl(SUN.x)},${fl(SUN.y)},${fl(SUN
     float sh=smoothstep(0.46,0.82,texture2D(uN,q*0.055+0.13+S.xz*0.012).r); c=mix(c,mix(vec3(1.02,1.0,0.97),vec3(0.55,0.62,0.70),sh*0.8)*(0.86+0.35*pow(mu,4.0)),cv*0.82); }
   return c; }`;
 U.uSky={value:bake(1024,512,`uniform sampler2D uN; ${SKYGLSL}\nvoid main(){ float ph=(vUv.x-0.5)*6.2831853, th=(vUv.y-0.5)*3.14159265; vec3 d=vec3(cos(ph)*cos(th),abs(sin(th)),sin(ph)*cos(th)); vec3 c=skyCol(d); if(vUv.y<0.5) c*=vec3(0.30,0.33,0.36); gl_FragColor=vec4(c,1.0); }`,{uniforms:{uN:U.uN},half:true,clampT:true,aniso:1})};
-{ U.uSky.value.mapping=THREE.EquirectangularReflectionMapping; const pm=new THREE.PMREMGenerator(renderer); scene.environment=pm.fromEquirectangular(U.uSky.value).texture; scene.environmentIntensity=0.95; pm.dispose(); U.uSky.value.mapping=THREE.UVMapping; }
-{ const m=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,depthTest:false,uniforms:{uN:U.uN},vertexShader:'varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*mat4(mat3(modelViewMatrix))*vec4(position,1.0); gl_Position=p.xyww; }',
+{ U.uSky.value.mapping=THREE.EquirectangularReflectionMapping; const pm=new THREE.PMREMGenerator(renderer); scene.environment=pm.fromEquirectangular(U.uSky.value).texture; scene.environmentIntensity=0.35; pm.dispose(); U.uSky.value.mapping=THREE.UVMapping; }
+{ const m=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,uniforms:{uN:U.uN},vertexShader:'varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*mat4(mat3(modelViewMatrix))*vec4(position,1.0); gl_Position=p.xyww; }',
     fragmentShader:`varying vec3 vD; uniform sampler2D uN; ${SKYGLSL}
     void main(){ vec3 d=normalize(vD); vec3 c=skyCol(vec3(d.x,max(d.y,0.0),d.z));
       /* unter dem Horizont: Dunst, der in die dunkle Bühne übergeht */
@@ -72,12 +72,12 @@ U.uSky={value:bake(1024,512,`uniform sampler2D uN; ${SKYGLSL}\nvoid main(){ floa
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`});
-  const dome=new THREE.Mesh(new THREE.SphereGeometry(50,48,32),m); dome.frustumCulled=false; dome.renderOrder=-10; scene.add(dome); }
+  const dome=new THREE.Mesh(new THREE.SphereGeometry(50,48,32),m); dome.frustumCulled=false; dome.renderOrder=5; /* zuletzt: nur dort, wo nichts davor steht */ scene.add(dome); }
 
 const camera=new THREE.PerspectiveCamera(34,1,0.1,400);
 const controls=new OrbitControls(camera,renderer.domElement);
 controls.enableDamping=true; controls.dampingFactor=0.07; controls.minDistance=2.2; controls.maxDistance=90; controls.maxPolarAngle=Math.PI*0.56;
-scene.add(new THREE.HemisphereLight(0xdcebff,0x8a7a66,0.62));
+scene.add(new THREE.HemisphereLight(0xd3e4fb,0x9a8a76,1.75));
 const sun=new THREE.DirectionalLight(0xfff0d8,3.0); sun.target.position.set(9.2,0,0); sun.position.copy(SUN).multiplyScalar(26).add(sun.target.position); scene.add(sun,sun.target);
 sun.castShadow=true; sun.shadow.mapSize.set(LOWQ?1024:2048,LOWQ?1024:2048); Object.assign(sun.shadow.camera,{left:-7.2,right:7.2,top:5.4,bottom:-5.4,near:5,far:46}); sun.shadow.bias=-0.0003; sun.shadow.normalBias=0.012; sun.shadow.radius=2.2;
 const fill=new THREE.DirectionalLight(0xc9dcff,0.55); fill.position.set(-10,5,18); scene.add(fill);
@@ -167,11 +167,14 @@ vec3 rockCol(vec3 P,vec3 nw){
     c*=0.80+0.36*f2; float g=tG(q*0.8).r; c*=0.88+0.20*g; c=mix(c,C_PER1*0.9,step(g,0.10)*0.35); gB=f2*0.6; }
 #else
   float d=vDB;
-  if(up>0.55){
+#if KIND==4
+  {
     float dep=-P.y; float n=tN(q*0.16).r; c=mix(C_SAND,C_MUD,sst(0.10,1.7,dep+0.5*(n-0.5))); c*=0.80+0.42*tN(q*0.55).b; c*=0.90+0.18*tG(q*1.1).r;
     float rk=smoothstep(0.62,0.74,tN(q*0.27+0.4).g+0.10*(tN(q*0.05).r-0.5))*sst(0.5,1.3,dep); c=mix(c,C_SD6*1.3,rk*0.45);                                   /* Felsen am Kontinentalhang */
-    float rp=sin((P.x+0.22*(tN(q*0.21).r-0.5))*70.0+P.z*3.0)*(1.0-sst(0.25,1.3,dep)); c*=1.0+0.05*rp; gB=tN(q*0.55).b+rk*0.6+rp*0.10+tN(q*0.13).r*1.2;
-  } else {
+    float rp=sin((P.x+0.22*(tN(q*0.21).r-0.5))*70.0+P.z*3.0)*(1.0-sst(0.25,1.3,dep)); c*=1.0+0.05*rp; gB=tN(q*0.55).b+rk*0.6+rp*0.10+n*1.2;
+  }
+#else
+  {
     float dd=P.x-(${fl(XT)}), lim1=0.30+0.24*tN(vec2(P.x*0.05,0.31)).r+0.22*gauss1((P.x-1.5)/3.0), lim2=2.35+1.5*(tN(vec2(P.x*0.035,0.67)).r-0.5);
     float back=2.05-0.62*(P.y+3.0)+0.35*(tN(q*0.2).r-0.5);
     if(dd<back){ /* Anwachskeil am Plattenrand: vom Meeresboden abgeschabte, in Schuppen übereinandergeschobene Schichten */
@@ -188,6 +191,7 @@ vec3 rockCol(vec3 P,vec3 nw){
     /* steile Klüfte: Außerhalb der Verformung bleiben sie gerade, im mitgeschleppten Plattenrand neigen sie sich */
     if(d>lim1*0.8){ float jx=P.x*0.9+0.17*(tN(q*0.11).r-0.5)+0.03*P.y; float id=floor(jx+0.5), fw=fwidth(jx), jf=abs(fract(jx)-0.5); float ln=1.0-smoothstep(0.004+0.004*hs(id),0.014+fw,abs(0.5-jf)); ln*=0.55+0.45*smoothstep(0.35,0.55,tN(vec2(id*0.13,P.y*0.12)).r); c*=1.0-0.62*ln; }
   }
+#endif
   { float s=clamp(vStrain,0.0,1.0); vec3 am=C_AMB*(0.35+1.5*dot(c,vec3(0.3,0.5,0.2))); c=mix(c,am,s*0.80); }
 #endif
   c*=0.86+0.28*mac; return c; }
@@ -195,8 +199,8 @@ vec3 rockCol(vec3 P,vec3 nw){
 uniform vec4 uQ;
 float quakeBand(vec3 P){ if(uQ.z<0.0) return 0.0; float r=length(vec3(P.xy-uQ.xy,(P.z-${fl(ZD)})*0.5)), u=uQ.z, b=0.0; for(int i=0;i<3;i++){ float c=2.6*(u-float(i)*0.42); if(c>0.0){ float x=(r-c)/(0.040+0.008*c); b+=exp(-x*x)*(1.0-0.28*float(i)); } } float p=(r-4.6*u)/0.10; b+=0.30*exp(-p*p); return b*exp(-r*0.13)*uQ.w; }`;
 function rockMat(kind,deform){
-  const m=new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.92,metalness:0,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1});
-  m.defines={KIND:kind,DEFORM:deform?1:0};
+  const shiny=kind===4, o={color:0xffffff,side:shiny?THREE.FrontSide:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}, m=shiny?new THREE.MeshStandardMaterial({...o,roughness:0.92,metalness:0}):new THREE.MeshLambertMaterial(o);
+  m.defines={...(m.defines||{}),KIND:kind,DEFORM:deform?1:0};
   m.onBeforeCompile=sh=>{
     Object.assign(sh.uniforms,{uK:U.uK,uTau:U.uTau,uSlide:U.uSlide,uN:U.uN,uG:U.uG,uW:U.uW,uQ:U.uQ,uTime:U.uTime,uMap:U.uMap,uMix:WU.uMix,uA0:WU.uA0,uA1:WU.uA1});
     sh.vertexShader=sh.vertexShader.replace('#include <common>',`#include <common>
@@ -235,8 +239,8 @@ float gUnder=0.0, gBand=0.0;`).replace('#include <color_fragment>',`#include <co
  vec3 P=vP0;                            /* Lage im unverformten Gestein: Schichten und Klüfte verbiegen sich mit der Platte */
 #endif
  vec3 col=rockCol(P,vNw);
-#if KIND==3
- if(vNw.y>0.55&&vP0.x>${fl(MAP.x0)}){ /* Küste: gemalte Bodenkarte, dazu feine Körnung */
+#if KIND==4
+ if(vP0.x>${fl(MAP.x0)}){ /* Küste: gemalte Bodenkarte, dazu feine Körnung */
    vec2 mu=vec2((vP0.z+${fl(ZD)})/${fl(2*ZD)},(vP0.x-${fl(MAP.x0)})/${fl(MAP.x1-MAP.x0)}); vec4 mp=texture2D(uMap,mu); vec3 mc=mp.rgb*(0.84+0.20*tG(vP0.xz*1.7).r+0.20*tN(vP0.xz*0.8).b);
    float bl=sst(${fl(MAP.x0)},${fl(MAP.x0+0.55)},vP0.x); col=mix(col,mc,bl); gB=mix(gB,tN(vP0.xz*0.8).b*0.7,bl);
    float wetN=smoothstep(0.03,-0.004,vP0.y)*step(vP0.x,${fl(XC+0.6)})*bl; col*=1.0-0.38*wetN; gRo=mix(gRo,0.45,wetN);
@@ -263,17 +267,17 @@ float gUnder=0.0, gBand=0.0;`).replace('#include <color_fragment>',`#include <co
 /* Weg entlang der Oberkante der ozeanischen Platte (Bogenlänge) – Koordinate für die mitwandernden Gesteinsmuster */
 const SARC=(()=>{ const n=Math.round((XR-XL)/0.01), a=new Float32Array(n+1); for(let i=1;i<=n;i++){ const x=XL+(i-0.5)*0.01; a[i]=a[i-1]+0.01*Math.sqrt(1+slabSlope(x)**2); } return a; })();
 const sArc=x=>{ const f=clamp((x-XL)/0.01,0,SARC.length-1.001), i=Math.floor(f); return SARC[i]+(SARC[i+1]-SARC[i])*(f-i); };
-function makeBody({x0,x1,nx,top,bottom,ny=6,nz=1,kind,deform=false}){
+function makeBody({x0,x1,nx,top,bottom,ny=6,nz=1,kind,deform=false,part='all'}){
   const pos=[],aDB=[],aG=[],idx=[];
   function grid(nu,nv,fn,flip){ const start=pos.length/3;
     for(let j=0;j<=nv;j++)for(let i=0;i<=nu;i++){ const [x,y,z,g,db]=fn(i,j); pos.push(x,y,z); aG.push(g); aDB.push(db); }
     for(let j=0;j<nv;j++)for(let i=0;i<nu;i++){ const a=start+j*(nu+1)+i,b=a+1,d=a+(nu+1),e=d+1; if(flip) idx.push(a,e,b,a,d,e); else idx.push(a,b,e,a,e,d); } }
   const X=i=>x0+(x1-x0)*i/nx;
   const T=(x,z)=>Math.max(YB,top(x,z)), B=x=>Math.max(YB,bottom(x));
-  for(const zz of [ZD,-ZD]) grid(nx,ny,(i,j)=>{const x=X(i),b=B(x),t=T(x,zz),y=b+(t-b)*j/ny;return [x,y,zz,j/ny,t-y];});
-  grid(nx,nz,(i,k)=>{const x=X(i),z=-ZD+2*ZD*k/nz;return [x,T(x,z),z,1,0];},true);   // Oberseite: Normale zeigt nach oben
-  grid(nx,1,(i,k)=>{const x=X(i);return [x,B(x),-ZD+2*ZD*k,0,1];});
-  for(const xx of [x0,x1]) grid(ny,nz,(j,k)=>{const z=-ZD+2*ZD*k/nz,b=B(xx),t=T(xx,z),y=b+(t-b)*j/ny;return [xx,y,z,j/ny,t-y];});
+  if(part!=='top') for(const zz of [ZD,-ZD]) grid(nx,ny,(i,j)=>{const x=X(i),b=B(x),t=T(x,zz),y=b+(t-b)*j/ny;return [x,y,zz,j/ny,t-y];});
+  if(part!=='cut') grid(nx,nz,(i,k)=>{const x=X(i),z=-ZD+2*ZD*k/nz;return [x,T(x,z),z,1,0];},true);   // Oberseite: Normale zeigt nach oben
+  if(part!=='top') grid(nx,1,(i,k)=>{const x=X(i);return [x,B(x),-ZD+2*ZD*k,0,1];});
+  if(part!=='top') for(const xx of [x0,x1]) grid(ny,nz,(j,k)=>{const z=-ZD+2*ZD*k/nz,b=B(xx),t=T(xx,z),y=b+(t-b)*j/ny;return [xx,y,z,j/ny,t-y];});
   const geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
   geo.setAttribute('aDB',new THREE.Float32BufferAttribute(aDB,1));
@@ -282,7 +286,7 @@ function makeBody({x0,x1,nx,top,bottom,ny=6,nz=1,kind,deform=false}){
   { const fi=new Float32Array(aG.length*2); for(let v=0;v<aG.length;v++){ fi[2*v]=S0.fxOf(pos[v*3]); fi[2*v+1]=(pos[v*3+2]+ZD)/S0.dz-0.5; } geo.setAttribute('aFi',new THREE.Float32BufferAttribute(fi,2)); }
   { const aS=new Float32Array(aG.length); if(kind<2) for(let v=0;v<aS.length;v++) aS[v]=sArc(pos[v*3]); geo.setAttribute('aS',new THREE.Float32BufferAttribute(aS,1)); }
   geo.setIndex(idx); geo.computeVertexNormals();
-  const mesh=new THREE.Mesh(geo,rockMat(kind,deform)); mesh.receiveShadow=true; mesh.frustumCulled=false; world.add(mesh);
+  const mesh=new THREE.Mesh(geo,rockMat(kind,deform)); mesh.receiveShadow=kind===4; mesh.frustumCulled=false; mesh.renderOrder=kind===3?-3:kind===4?-1:-2; world.add(mesh);     // große Schnittfläche zuerst: Verdecktes wird gar nicht erst berechnet
   return {mesh,geo};
 }
 const crustB=x=>slabTop(x)-0.34*Math.sqrt(1+slabSlope(x)**2);
@@ -292,7 +296,7 @@ makeBody({x0:XL,x1:XR,nx:300,top:x=>crustB(x),bottom:lithB,ny:6,kind:1});
 makeBody({x0:XL,x1:XR,nx:240,top:x=>lithB(x),bottom:()=>YB,ny:8,kind:2});
 const XW=(()=>{let lo=XT,hi=XR;for(let i=0;i<60;i++){const m=(lo+hi)/2; if(slabTop(m)>YOP)lo=m;else hi=m;}return (lo+hi)/2;})();
 makeBody({x0:XW,x1:XR,nx:140,top:()=>YOP,bottom:slabTop,ny:6,kind:2});
-const OP=makeBody({x0:XT,x1:XR,nx:LOWQ?380:640,top:(x,z)=>gRest(x,z),bottom:x=>Math.max(slabTop(x),YOP),ny:18,nz:LOWQ?100:170,kind:3,deform:true});
+{ const o={x0:XT,x1:XR,nx:LOWQ?380:640,top:(x,z)=>gRest(x,z),bottom:x=>Math.max(slabTop(x),YOP),ny:18,nz:LOWQ?100:170,deform:true}; makeBody({...o,kind:3,part:'cut',nz:24}); var OP=makeBody({...o,kind:4,part:'top'}); }
 
 /* ---------- Plattengrenze, blockierter Abschnitt ---------- */
 function curveAlong(d0,d1,n,zz,off=0){ const pts=[]; for(let i=0;i<=n;i++){ const x=xAtDist(d0+(d1-d0)*i/n); pts.push(new THREE.Vector3(x,slabTop(x)+off,zz)); } return new THREE.CatmullRomCurve3(pts); }

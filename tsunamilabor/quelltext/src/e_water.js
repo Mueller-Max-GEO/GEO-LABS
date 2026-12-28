@@ -29,7 +29,7 @@ function waterAt(x,z){
 
 
 const WCOL={BODY:'#0E4C7C',CREST:'#7CC9DE',MUD:'#3B3022',MUD2:'#846D49',FOAM:'#F3F7F8'};
-const waterMat=new THREE.MeshStandardMaterial({color:0xffffff,transparent:true,roughness:1,metalness:0,side:THREE.DoubleSide,depthWrite:false});
+const waterMat=new THREE.MeshLambertMaterial({color:0xffffff,transparent:true,side:THREE.DoubleSide,depthWrite:false});
 waterMat.onBeforeCompile=sh=>{
   Object.assign(sh.uniforms,WU,{uTime:U.uTime,uN:U.uN,uW:U.uW,uSky:U.uSky});
   sh.vertexShader=sh.vertexShader.replace('#include <common>',`#include <common>
@@ -62,9 +62,11 @@ ${SSTGLSL}
 ${FOGGLSL}
 ${Object.entries(WCOL).map(([k,v])=>`#define W_${k} ${lin(v)}`).join('\n')}
 vec3 gNw=vec3(0.0,1.0,0.0); float gCov=0.0, gFoam=0.0, gTurb=0.0; vec2 gQ1; vec2 gQ2; float gWq;
-#define FLOWT(tex,sc,sp) mix(texture2D(tex,gQ1*(sc)+(sp)*uTime),texture2D(tex,gQ2*(sc)+(sp)*uTime),gWq)`)
+vec2 gDx, gDy; bool gFl;                       /* ruhiges Wasser braucht nur eine Lage */
+#define FLOWT(tex,sc,sp) (gFl?mix(textureGrad(tex,gQ1*(sc)+(sp)*uTime,gDx*(sc),gDy*(sc)),textureGrad(tex,gQ2*(sc)+(sp)*uTime,gDx*(sc),gDy*(sc)),gWq):textureGrad(tex,vWp2.xz*(sc)+(sp)*uTime,gDx*(sc),gDy*(sc)))`)
   .replace('#include <color_fragment>',`#include <color_fragment>
   { float dep=vA.g, turb=clamp(vA.b*1.15,0.0,1.0), foam=clamp(vA.a,0.0,1.0), eta=vA.r, spd=length(vVel);
+    gDx=dFdx(vWp2.xz); gDy=dFdy(vWp2.xz); gFl=spd>0.03;
     if(dep<0.0025) discard;
     /* Muster wandern mit der Strömung (zwei versetzte Phasen, weich überblendet) */
     vec2 fv=clamp(vVel,-1.5,1.5)*0.62; float p1=fract(uTime*0.42), p2=fract(p1+0.5); gWq=abs(1.0-2.0*p1);
@@ -76,11 +78,11 @@ vec3 gNw=vec3(0.0,1.0,0.0); float gCov=0.0, gFoam=0.0, gTurb=0.0; vec2 gQ1; vec2
     /* Wellenkörper: beleuchtete und beschattete Flanken machen auch die flache Welle auf dem Meer sichtbar */
     float lam=(dot(vNg,vec3(${fl(SUN.x)},${fl(SUN.y)},${fl(SUN.z)}))-${fl(SUN.y)}); float rise=clamp(eta*1.5,0.0,0.55)*sea; vec3 col=mix(W_BODY,W_CREST,clamp(rise*1.25+max(lam,0.0)*1.5,0.0,0.85)); float cov=clamp(0.05+rise*0.85+abs(lam)*1.5,0.0,0.62)*sst(0.05,0.35,dep); if(lam<0.0) col=mix(col,W_BODY*0.32,clamp(-lam*2.2,0.0,0.75));
     /* Trübung: braunes, schlammiges Wasser mit Schlieren in Strömungsrichtung */
-    vec2 dir=spd>0.02?vVel/spd:vec2(1.0,0.0); vec4 na=FLOWT(uN,0.15,vec2(0.0)); vec2 st=vec2(dot(vWp2.xz-vVel*0.0,dir)*0.16-uTime*clamp(spd,0.0,1.2)*0.10,dot(vWp2.xz,vec2(-dir.y,dir.x))*0.55); float sk=0.6*texture2D(uN,st).b+0.4*FLOWT(uN,0.42,vec2(0.0)).b;
+    vec2 dir=spd>0.02?vVel/spd:vec2(1.0,0.0); bool tbd=turb>0.004||dep<0.05, fmy=foam>0.004||turb>0.004||dep<0.05; vec4 na=tbd?FLOWT(uN,0.15,vec2(0.0)):vec4(0.5); vec2 st=vec2(dot(vWp2.xz-vVel*0.0,dir)*0.16-uTime*clamp(spd,0.0,1.2)*0.10,dot(vWp2.xz,vec2(-dir.y,dir.x))*0.55); float sk=tbd?0.6*textureLod(uN,st,1.0).b+0.4*FLOWT(uN,0.42,vec2(0.0)).b:0.5;
     vec3 mud=mix(W_MUD,W_MUD2,clamp(0.12+0.95*na.r*na.r+0.42*(sk-0.5),0.0,1.0)); float tc=clamp(turb*1.25,0.0,1.0)*mix(0.985,0.92,sea)*sst(0.002,0.020,dep); col=mix(col,mud,tc); cov=mix(cov,1.0,tc);
     /* Schaum: Netz aus Blasen, dichter an Wellenfronten */
     float swash=(1.0-sst(0.004,0.045,dep))*sea*(0.35+0.25*sin(uTime*0.7+vWp2.z*2.0)); float fm=clamp(foam*mix(1.7,1.35,turb)+swash+0.30*turb*sst(0.10,0.7,spd),0.0,1.0);
-    float pat=0.62*FLOWT(uW,0.36,vec2(0.0)).a+0.38*FLOWT(uW,1.05,vec2(0.0)).a; float fa=smoothstep(1.02-1.02*fm,1.30-0.72*fm,pat+0.10)*sst(0.0,0.14,fm); vec3 fc=mix(W_FOAM,mix(mud*1.8+0.05,W_FOAM,0.40),turb); col=mix(col,fc*(0.80+0.30*pat),fa); cov=mix(cov,1.0,fa*0.96);
+    float pat=fmy?0.62*FLOWT(uW,0.36,vec2(0.0)).a+0.38*FLOWT(uW,1.05,vec2(0.0)).a:0.0; float fa=smoothstep(1.02-1.02*fm,1.30-0.72*fm,pat+0.10)*sst(0.0,0.14,fm); vec3 fc=mix(W_FOAM,mix(mud*1.8+0.05,W_FOAM,0.40),turb); col=mix(col,fc*(0.80+0.30*pat),fa); cov=mix(cov,1.0,fa*0.96);
     gFoam=fa; gTurb=tc; gCov=cov*sst(0.0025,0.012,dep);
     diffuseColor=vec4(col,1.0); }`)
   .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>

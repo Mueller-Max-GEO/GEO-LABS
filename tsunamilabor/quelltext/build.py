@@ -26,7 +26,9 @@ entry.write_text(
 minify = '--dev' not in sys.argv
 cmd = ['npx', '--no-install', 'esbuild', str(entry), '--bundle', '--format=iife', '--target=es2020', '--legal-comments=none', '--log-level=warning']
 if minify: cmd.append('--minify')
-js = subprocess.run(cmd, cwd=ROOT, check=True, capture_output=True, text=True).stdout
+r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+if r.returncode: sys.exit(r.stderr)
+js = r.stdout
 entry.unlink()
 js = js.replace('</script', '<\\/script')
 html = ('<!doctype html>\n<html lang="de">\n<head>\n' + (SRC / 'head.html').read_text(encoding='utf8')
