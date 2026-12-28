@@ -384,12 +384,14 @@ new ResizeObserver(resize).observe(vp);
 let shown=false, last=performance.now(), lastActive=0, animTime=0, needsRender=true, prevActive=false;
 const fq={ema:16.7,n:0,stamp:performance.now(),blockUp:0};
 controls.addEventListener('change',()=>{ needsRender=true; });
+const dprCap=()=>Math.max(1,Math.min(DPR_MAX,Math.sqrt(4.2e6/Math.max(1,innerWidth*innerHeight))));   /* höchstens rund 4 Millionen Bildpunkte */
 function adaptQuality(now,ft){
-  if(LOWQ) return; fq.ema=fq.ema*0.9+ft*0.1; fq.n++;
+  if(LOWQ||ft>120) return;                      /* Unterbrechung (Tabwechsel), keine Aussage über das Gerät */
+  fq.ema=fq.ema*0.9+ft*0.1; fq.n++;
   if(now-fq.stamp<1500||fq.n<40) return; fq.stamp=now; fq.n=0;
   if(fq.ema>22&&dpr>1){ dpr=Math.max(1,dpr-0.25); renderer.setPixelRatio(dpr); resize(); fq.blockUp=now+10000; }
   else if(fq.ema>36&&dpr<=1&&renderer.shadowMap.enabled){ renderer.shadowMap.enabled=false; scene.traverse(o=>{ if(o.material) o.material.needsUpdate=true; }); }
-  else if(fq.ema<17.5&&dpr<DPR_MAX&&now>fq.blockUp){ dpr=Math.min(DPR_MAX,dpr+0.25); renderer.setPixelRatio(dpr); resize(); }
+  else if(fq.ema<17.5&&dpr<dprCap()-0.01&&now>fq.blockUp){ dpr=Math.min(dprCap(),dpr+0.25); renderer.setPixelRatio(dpr); resize(); }
 }
 function loop(now){
   const raw=now-last, dt=Math.min(0.1,raw/1000); last=now;
