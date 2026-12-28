@@ -42,6 +42,7 @@ h1,h2,p{margin:0}
 .lab.r{--c:#F0705C}.lab.a{--c:#F2A32C}.lab.w{--c:#6FC3F0}.lab.g{--c:#E0A98C}.lab.y{--c:#FFC83D}.lab.k{--c:#EAF0F7}
 .lab.tag{padding:1px 8px;font-family:var(--f-num);font-size:12px;font-weight:500;border-radius:999px}
 .lab.tag::before{display:none}
+.lab.tag.plus{background:#2FE0FF;color:#04202B;border-color:#fff;font-size:14px;font-weight:700;padding:2px 10px}
 .lab.big{font-size:17px;max-width:320px;padding:7px 13px 8px;border-radius:10px}
 .lab.big small{font-size:13px}
 

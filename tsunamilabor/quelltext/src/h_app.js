@@ -9,14 +9,16 @@ addLabel('Kontinentale Platte<small>Beispiel Japan: Nordamerikanische Platte</sm
 addLabel('Erdmantel<small>heiß und zähplastisch</small>','g',[-7,-8.2,ZD],[1],{point:false,prio:2});
 addLabel('Tiefseerinne<small>Japangraben, rund 8000 m tief</small>','',()=>[XT,slabTop(XT)+0.05,ZD],[1,2],{prio:()=>T()<T1E?6:4,cond:()=>T()<TQ+0.4});
 addLabel('Subduktion: Platte taucht ab','r',()=>[2.6,slabTop(2.6)-0.85,ZD],[1],{point:false,prio:3});
-addLabel('Plattenbewegung<small>rund 8 cm pro Jahr</small>','r',[-11.9,-3.9,ZD+0.16],[1],{prio:4,cond:()=>state.arrows});
+addLabel('Plattenbewegung<small>rund 8 cm pro Jahr</small>','r',()=>A.plate1.userData.from?A.plate1.userData.from.map((v,i)=>(v+A.plate1.userData.to[i])/2):[-9,-4,ZD],[1],{prio:7,cond:()=>state.arrows});
 addLabel('Blockierter Abschnitt<small>Platten durch Reibung verhakt</small>','a',()=>{const x=midLockX(); return [x,slabTop(x),ZD+0.05];},[1,2],{prio:9,cond:()=>T()<TQ+0.3||scen.deep});
 addLabel('Spannung wird abgebaut<small>Platten gleiten ruckartig</small>','a',()=>{const x=midLockX(); return [x,slabTop(x),ZD+0.05];},[2],{prio:9,cond:()=>T()>=TQ+0.3&&!scen.deep});
-addLabel('Rand sinkt ab','a',()=>[XU,surfY(XU),ZD],[1],{prio:6,cond:()=>T()>2});
+addLabel('Rand sinkt ab','a',()=>[XU+1.05,surfY(XU+1.05),ZD],[1],{prio:5,cond:()=>T()>2});
 addLabel('Kontinentale Platte wird mitgezogen<small>Schichten und Klüfte verbiegen sich</small>','a',()=>{ const k=clamp(KK(),0,1); return [-4.9+LOCKDRAG*0.8*k,-3.55-LOCKDRAG*0.3*k,ZD+0.02]; },[1],{prio:8,cond:()=>T()>3});
 addLabel('Platte wölbt sich auf','a',()=>[XSUB,surfY(XSUB),ZD],[1],{prio:5,cond:()=>T()>4});
 addLabel('Ausgangslage','k',()=>[XSUB+2.2,gRest(XSUB+2.2,ZD),ZD+0.06],[1],{prio:3,cond:()=>state.ghost&&T()>1});
-addLabel('Wassersäule wird höher<small>Der Meeresboden sinkt langsam ab</small>','w',()=>[XU+0.4,gRest(XU+0.4,ZD)-KK()*Dpat(XU+0.4)*0.5,ZD+0.02],[1],{prio:8,cond:()=>T()>3});
+addLabel('Wassersäule wird höher<small>weil der Meeresboden absinkt</small>','w',()=>[WC1,-0.95,ZD+0.03],[1],{prio:10,cond:()=>T()>1.2});
+const Lplus=addLabel('+0,5 m','tag plus',()=>{ const x=WC0; return [x,gRest(x,ZD)-KK()*Dpat(x)*0.55,ZD+0.03]; },[1],{prio:10,cond:()=>KK()>0.06});
+addLabel('am Anfang','tag',()=>[WCM,-1.5,ZD+0.03],[1],{prio:9,cond:()=>T()>1.2});
 addLabel('Wasserberg<small>Die ganze Wassersäule wurde angehoben</small>','w',()=>{ const f=frontLevelAt(XU); return [XU,Math.max(0.02,f.h),ZD+0.02]; },[2,3],{prio:9,cond:()=>T()>=TQ+2.2&&TAU()<2.6&&BIG()});
 addLabel('Lage vor dem Beben','k',()=>[XSUB+2.2,gRest(XSUB+2.2,ZD)-Dpat(XSUB+2.2),ZD+0.06],[2],{prio:3,cond:()=>state.ghost&&T()>=TQ&&BIG()});
 const Lhypo=addLabel('Erdbebenherd','k',()=>{const hx=scen.hx; return [hx,scen.deep?slabTop(hx)-0.6:slabTop(hx)-0.02,ZD+0.05];},[2],{prio:10,icon:'star',cond:()=>T()>=TQ-0.2});
@@ -47,6 +49,8 @@ const Lnone=addLabel('','k big',[-1,1.4,ZD],[3,4,5],{point:false,prio:10,cond:()
 
 /* ===================== Szene aktualisieren ===================== */
 let quakeCam=0;
+const FREE=[];                                 /* Stellen am Schnitt, die Beschriftungen nicht verdecken dürfen */
+const slabP=(s,off)=>{ const x=xOfArc(s), a=Math.atan(slabSlope(x)); return [x+Math.sin(a)*off,slabTop(x)-Math.cos(a)*off]; };
 function update(){
   const t=state.t, ph=phaseAt(t), tau=tauOf(t), kk=kOfT(t,scen.R), big=scen.R>0.2, live=big&&rec&&rec.done&&tau>0;
   U.uK.value=kk; U.uTau.value=live?tau:-1; U.uR.value=scen.R;
@@ -56,7 +60,7 @@ function update(){
     if(Math.abs(off-lockOff)>1e-4){ lockOff=off; setLock(off); }
     LU.uRup.value=(!scen.deep&&t>=TQ)?(t-TQ)*2.2:-1; LU.uReach.value=big?9:0.5; }
   /* Die ganze ozeanische Platte wandert: ihre Gesteinsmuster verschieben sich entlang der Platte (in Phase 1 so weit, wie der blockierte Abschnitt mitgezogen wird) */
-  U.uSlide.value=LOCKDRAG*clamp(t/T1E,0,1);
+  const slide=LOCKDRAG*clamp(t/T1E,0,1)+(t>=TQ?0.35*(1-kk):0); U.uSlide.value=slide;      /* beim Beben rutscht sie ruckartig ein Stück weiter */
   updateStrips();
   /* Land */
   updateDamage(tau,live); updateFloaters(tau,live); updateSeaBoats(); updateSpray(live&&ph>=3);
@@ -71,6 +75,21 @@ function update(){
     if(colOp>0.01&&kk>0.02) setBand(colBand,colEdge,XT,-1.6,x=>gRest(x,ZD)-kk*Math.max(0,Dpat(x)),x=>gRest(x,ZD),z,colOp); else { colBand.visible=colEdge.visible=false; }
     const humpOp=big&&t>=TQ?1-sstep(2.0,3.4,tau):0;
     if(humpOp>0.01){ setBand(humpBand,humpEdge,XT-3.5,-0.6,()=>0.0,x=>{ const f=frontLevelAt(x); return f.h-f.g>0.01?f.h:0; },z,humpOp); } else { humpBand.visible=humpEdge.visible=false; } }
+  /* hervorgehobene Wassersäule: wächst in Phase 1 nach unten; beim Beben sitzt der Zuwachs oben als Wasserberg */
+  FREE.length=0;
+  { const op=ph===0?sstep(0.4,1.6,t):(ph===1||ph===2?(big?1-sstep(1.1,2.0,tau):1-sstep(TQ,TQ+1,t)):0), z=ZD+0.03;
+    if(op>0.01&&!scen.deep||ph===0){ const flo=x=>gRest(x,ZD)-kk*Dpat(x), top=x=>tau>0&&live?Math.max(0,frontLevelAt(x).h):0, rst=x=>gRest(x,ZD), w=0.022, up=t>=TQ;
+      setBand(WSTAND.base,null,WC0,WC1,x=>Math.max(rst(x),flo(x)),()=>0,z,op);
+      setBand(WSTAND.plus,null,WC0,WC1,up?()=>0:flo,up?top:rst,z,op);
+      setBand(WSTAND.l,null,WC0-w,WC0+w,flo,top,z,op); setBand(WSTAND.r,null,WC1-w,WC1+w,flo,top,z,op);
+      setBand(WSTAND.old,null,WC0,WC1,x=>(up?0:rst(x))-w,x=>(up?0:rst(x))+w,z,op*sstep(0.03,0.12,Math.abs(up?1-kk:kk)));
+      setBand(WSTAND.low,null,WC0,WC1,x=>flo(x)-w,x=>flo(x)+w,z,op);
+      const b0=rst(WC0), o1=ph===0?op:op*(1-sstep(TQ,TQ+0.6,t));                            /* Maßstab: Höhe am Anfang */
+      setBand(WSTAND.bar,null,WCM-w,WCM+w,()=>b0,()=>0,z,o1); setBand(WSTAND.t0,null,WCM-0.13,WC0,()=>b0-w,()=>b0+w,z,o1); setBand(WSTAND.t1,null,WCM-0.13,WCM+0.13,()=>-w,()=>w,z,o1);
+      for(let y=0;y>flo(XU)-0.1;y-=0.3) for(const x of [WC0,XU,WC1]) FREE.push([x,Math.max(y,flo(x)),z]);
+      if(ph===0) for(let x=XT+0.3;x<-2.6;x+=0.3) FREE.push([x,(rst(x)+flo(x))/2,z]);
+    } else for(const k in WSTAND) WSTAND[k].visible=false; }
+  if(ph===0) setLabelHTML(Lplus,`+${de(Math.max(0.5,Math.round(kk*14)/2),1)} m Wasser`);
   gRestL.visible=state.ghost&&ph===0&&t>0.6;
   gPreL.visible=state.ghost&&ph===1&&t>=TQ&&big;
   seaLine.visible=state.ghost&&ph>=2;
@@ -88,15 +107,19 @@ function update(){
   if(live&&ph===4){ flowU=rec.at(rec.flow,tau,3,0); flowDep=waterAt(XC+1.25,2.4)[1]; }
   if(state.arrows){
     const zf=ZD+0.16;
-    if(ph<=1){ setArrow(A.plate1,[-14.3,-3.9,zf],[-11.9,-3.9,zf]); const p0=xAtDist(8.6),p1=xAtDist(10.4); setArrow(A.plate2,[p0,slabTop(p0)-0.75,zf],[p1,slabTop(p1)-0.75,zf]); }
-    if(ph===0&&kk>0.08){ const s=0.25+0.75*kk; const yt=surfY(XU);
-      setArrow(A.defDown,[XU,yt+0.95,zf],[XU,yt+0.95-0.8*s,zf],sstep(0.08,0.2,kk));
+    /* rote Pfeile sitzen auf der ozeanischen Platte und wandern mit ihr; Startmarke und Spur zeigen den Weg */
+    [[A.plate1,-2.75,1.45],[A.plate2,2.2,1.45],[A.plate3,8.4,1.5]].forEach(([ar,d,len],i)=>{ const TR=TRAIL[i]; if(ph>1){ TR.line.visible=TR.mark.visible=false; return; }
+      const s0=sArc(XT+d), q=slabP(s0,0.98), a=slabP(s0+slide,0.98), b=slabP(s0+slide+len,0.98); setArrow(ar,[...a,zf],[...b,zf]);
+      const n=8, C=[]; for(let j=0;j<=n;j++) C.push(slabP(s0+slide*j/n,0.98)); const yC=x=>{ const u=clamp((x-q[0])/Math.max(1e-4,a[0]-q[0]),0,1)*n, j=Math.min(n-1,Math.floor(u)); return lerp(C[j][1],C[j+1][1],u-j); };
+      const o=sstep(0.05,0.25,slide); setBand(TR.line,null,q[0],a[0],x=>yC(x)-0.022,x=>yC(x)+0.022,zf,o); setBand(TR.mark,null,q[0]-0.03,q[0]+0.03,()=>q[1]-0.2,()=>q[1]+0.2,zf,o); });
+    if(ph===0&&kk>0.08){ const s=0.25+0.75*kk;
+      const xd=XU+1.05, y0=gRest(xd,ZD)+0.1; setArrow(A.defDown,[xd,y0+0.3+0.5*s,zf],[xd,y0,zf],sstep(0.08,0.2,kk));
       const yb=surfY(XSUB); setArrow(A.defUp,[XSUB,yb+0.08,zf],[XSUB,yb+0.08+0.55*s,zf],sstep(0.15,0.3,kk));
-      setArrow(A.defPush,[-5.9,-3.62,zf],[-5.9+1.0*s,-3.62-0.3*s,zf],sstep(0.1,0.25,kk)); }
+      const dx=LOCKDRAG*0.75*kk; setArrow(A.defPush,[-5.5+dx,-3.72-0.3*dx,zf],[-4.6+dx,-4.0-0.3*dx,zf],sstep(0.1,0.25,kk));      /* wandert mit der mitgeschleppten Platte */ }
     if(ph===1&&t>=TQ&&!scen.deep){ const op=sstep(TQ,TQ+0.4,t);
-      const a0=xAtDist(DH-0.7),a1=xAtDist(DH+0.7); const sl=Math.atan(slabSlope(xAtDist(DH))); const nx=-Math.sin(sl)*0.22, ny=Math.cos(sl)*0.22;
-      setArrow(A.slipOP,[a1+nx,slabTop(a1)+ny,zf],[a0+nx,slabTop(a0)+ny,zf],op); setArrow(A.slipSl,[a0-nx,slabTop(a0)-ny,zf],[a1-nx,slabTop(a1)-ny,zf],op);
-      if(big){ setArrow(A.spring,[-4.4,-3.85,zf],[-5.7,-3.45,zf],op);
+      const mv=LOCKDRAG*clamp(kk,-0.1,1), dn=slide-LOCKDRAG, a0=xAtDist(DH-0.7+mv),a1=xAtDist(DH+0.7+mv), b0=xAtDist(DH-0.7+dn), b1=xAtDist(DH+0.7+dn); const sl=Math.atan(slabSlope(xAtDist(DH))); const nx=-Math.sin(sl)*0.22, ny=Math.cos(sl)*0.22;
+      setArrow(A.slipOP,[a1+nx,slabTop(a1)+ny,zf],[a0+nx,slabTop(a0)+ny,zf],op); setArrow(A.slipSl,[b0-nx,slabTop(b0)-ny,zf],[b1-nx,slabTop(b1)-ny,zf],op);
+      if(big){ const dx=LOCKDRAG*0.75*clamp(kk,-0.1,1); setArrow(A.spring,[-4.4+dx,-3.85-0.3*dx,zf],[-5.7+dx,-3.45-0.3*dx,zf],op);
         const yu=surfY(XU); setArrow(A.floorUp,[XU,yu-0.95,zf],[XU,yu-0.06,zf],op);
         const yd=surfY(XSUB); setArrow(A.floorDn,[XSUB,yd-0.05,zf],[XSUB,yd-0.85,zf],op); } }
     if(big){
@@ -183,7 +206,7 @@ function updateGauge(tau){ const c=$('gCur'); if(!c) return; const ok=rec&&rec.d
 const CAMS={
   oblique:{p:[10,12,35],t:[-1,-3,0]},
   intro:{p:[-2,3.5,40],t:[-2,-3.4,0]},
-  lock:{p:[-1.4,2.4,21.5],t:[-4.4,-3.4,2]},
+  lock:{p:[-2.0,2.1,19.6],t:[-4.9,-3.25,2]},
   quake:{p:[-1.4,3.0,22.5],t:[-4.4,-3.0,2]},
   water:{p:[-9,9,30],t:[-3.5,-1.6,0]},
   spread:{p:[-0.5,4.4,34],t:[-0.5,-1.3,0]},

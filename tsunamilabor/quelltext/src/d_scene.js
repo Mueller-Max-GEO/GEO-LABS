@@ -339,16 +339,24 @@ const seaLine=dashedLine([new THREE.Vector3(XL,0,ZD+0.06),new THREE.Vector3(XC+0
 const gauge=dashedLine([new THREE.Vector3(0,0,ZD+0.08),new THREE.Vector3(0,-1,ZD+0.08)],0xffffff,0.08,0.06); gauge.material.opacity=0.95;
 /* Zusätzliches Wasser: unten über dem abgesenkten Meeresboden (Phase 1), oben als Wasserberg (Phase 2/3) */
 const BANDN=200;
-function bandMesh(color,op){ const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array((BANDN+1)*6),3));
-  const idx=[]; for(let i=0;i<BANDN;i++){const a=i*2; idx.push(a,a+2,a+3,a,a+3,a+1);} g.setIndex(idx);
-  const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color,transparent:true,opacity:op,side:THREE.DoubleSide,depthTest:false})); m.renderOrder=5; m.frustumCulled=false; m.visible=false; world.add(m); return m; }
+function bandMesh(color,op,N=BANDN){ const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array((N+1)*6),3));
+  const idx=[]; for(let i=0;i<N;i++){const a=i*2; idx.push(a,a+2,a+3,a,a+3,a+1);} g.setIndex(idx);
+  const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color,transparent:true,opacity:op,side:THREE.DoubleSide,depthTest:false})); m.renderOrder=5; m.frustumCulled=false; m.visible=false; m.userData.op=op; m.userData.n=N; world.add(m); return m; }
 function edgeLine(color){ const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array((BANDN+1)*3),3));
   const l=new THREE.Line(g,new THREE.LineBasicMaterial({color,depthTest:false,transparent:true})); l.renderOrder=6; l.frustumCulled=false; l.visible=false; world.add(l); return l; }
 const colBand=bandMesh(0x22A9E6,0.78), humpBand=bandMesh(0x22A9E6,0.78), colEdge=edgeLine(0x0b4f7a), humpEdge=edgeLine(0x0b4f7a);
-function setBand(m,edge,x0,x1,lo,hi,z,op){ const P=m.geometry.attributes.position.array, E=edge.geometry.attributes.position.array;
-  for(let i=0;i<=BANDN;i++){ const x=x0+(x1-x0)*i/BANDN; const a=lo(x); let b=hi(x); if(b<a) b=a;
-    P[i*6]=x;P[i*6+1]=a;P[i*6+2]=z;P[i*6+3]=x;P[i*6+4]=b;P[i*6+5]=z; E[i*3]=x;E[i*3+1]=(edge===colEdge)?a:b;E[i*3+2]=z; }
-  m.geometry.attributes.position.needsUpdate=true; edge.geometry.attributes.position.needsUpdate=true; m.material.opacity=0.78*op; edge.material.opacity=op; m.visible=edge.visible=op>0.01; }
+function setBand(m,edge,x0,x1,lo,hi,z,op){ const P=m.geometry.attributes.position.array, E=edge?edge.geometry.attributes.position.array:null;
+  const N=m.userData.n; for(let i=0;i<=N;i++){ const x=x0+(x1-x0)*i/N; const a=lo(x); let b=hi(x); if(b<a) b=a;
+    P[i*6]=x;P[i*6+1]=a;P[i*6+2]=z;P[i*6+3]=x;P[i*6+4]=b;P[i*6+5]=z; if(E){ E[i*3]=x;E[i*3+1]=(edge===colEdge)?a:b;E[i*3+2]=z; } }
+  m.geometry.attributes.position.needsUpdate=true; m.material.opacity=m.userData.op*op; m.visible=op>0.01;
+  if(edge){ edge.geometry.attributes.position.needsUpdate=true; edge.material.opacity=op; edge.visible=op>0.01; } }
+/* Hervorgehobene Wassersäule über dem Plattenrand: blass = Wasser von Anfang an, leuchtend = Zuwachs; weißer Maßstab = Höhe am Anfang */
+const WC0=XU-0.6, WC1=XU+0.6, WCM=WC0-0.3;
+const WSTAND={base:bandMesh(0xBFF2FF,0.30,20),plus:bandMesh(0x2FE0FF,0.96,20),l:bandMesh(0xffffff,0.95,1),r:bandMesh(0xffffff,0.95,1),old:bandMesh(0xffffff,1,20),low:bandMesh(0xffffff,0.95,20),bar:bandMesh(0xffffff,0.95,1),t0:bandMesh(0xffffff,0.95,1),t1:bandMesh(0xffffff,0.95,1)};
+for(const k in WSTAND) WSTAND[k].renderOrder=k==='base'?5.1:k==='plus'?5.2:5.3;
+/* Weg der Platte: Startmarke und Spur hinter den roten Pfeilen */
+const xOfArc=s=>{ let a=XL-4,b=XR; for(let i=0;i<34;i++){ const m=(a+b)/2; if(sArc(m)<s) a=m; else b=m; } return (a+b)/2; };
+const TRAIL=[0,1,2].map(()=>({line:bandMesh(0xffffff,0.75,12),mark:bandMesh(0xffffff,0.95,1)}));
 
 /* ---------- Pfeile ---------- */
 const arrowGroup=new THREE.Group(); world.add(arrowGroup);
@@ -370,7 +378,7 @@ function setArrow(a,from,to,op=1){
   D.m.opacity=op; a.userData.to=to; a.userData.from=from;
 }
 const C_PLATE=0xC4281F, C_DEF=0xEE9410, C_FLOOR=0x1B2126, C_WATER=0x1F6FD6;
-const A={ plate1:makeArrow(C_PLATE,0.075), plate2:makeArrow(C_PLATE,0.075),
+const A={ plate1:makeArrow(C_PLATE,0.075), plate2:makeArrow(C_PLATE,0.075), plate3:makeArrow(C_PLATE,0.075),
   defDown:makeArrow(C_DEF), defUp:makeArrow(C_DEF), defPush:makeArrow(C_DEF),
   slipOP:makeArrow(C_PLATE,0.05), slipSl:makeArrow(C_PLATE,0.05), spring:makeArrow(C_DEF),
   floorUp:makeArrow(C_FLOOR,0.075), floorDn:makeArrow(C_FLOOR,0.075),

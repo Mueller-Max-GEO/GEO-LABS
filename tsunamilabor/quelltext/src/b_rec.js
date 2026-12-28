@@ -10,7 +10,7 @@
 const SCEN={
   big:  {key:'big',  R:1,    deep:false, hx:XT+DH},
   small:{key:'small',R:0.03, deep:false, hx:XT+DH},
-  deep: {key:'deep', R:0,    deep:true,  hx:4.6}
+  deep: {key:'deep', R:0,    deep:true,  hx:3.4}
 };
 /* Anzeigezeit t (Sekunden der Animation) → Simulationszeit tau. Phase 1 läuft vor der Simulation (Zeitraffer),
    das Beben in Zeitlupe, danach etwa gleichmäßig. */

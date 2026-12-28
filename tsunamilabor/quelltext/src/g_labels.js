@@ -10,7 +10,7 @@ function addLabel(html,cls,anchor,phases,opt={}){ const el=document.createElemen
 function setLabelHTML(L,html){ if(L._html!==html){ L.el.innerHTML=html; L._html=html; L.w=0; } }
 const _pp=new THREE.Vector3();
 function pointCands(w,h){ const g=14; return [[0,-(h/2+g)],[w/2+g,-(h/2+g*0.7)],[-(w/2+g),-(h/2+g*0.7)],[w/2+g+4,0],[-(w/2+g+4),0],[0,h/2+g],[w/2+g,h/2+g*0.7],[-(w/2+g),h/2+g*0.7],
-  [0,-(h/2+g*3)],[w/2+g*2,-(h/2+g*2.6)],[-(w/2+g*2),-(h/2+g*2.6)],[0,h/2+g*3],[w/2+g*3.5,0],[-(w/2+g*3.5),0],[0,-(h/2+g*5)],[0,h/2+g*5]]; }
+  [0,-(h/2+g*3)],[w/2+g*2,-(h/2+g*2.6)],[-(w/2+g*2),-(h/2+g*2.6)],[0,h/2+g*3],[w/2+g*3.5,0],[-(w/2+g*3.5),0],[0,-(h/2+g*5)],[0,h/2+g*5],[w/2+g*5,h*0.9],[w/2+g*5,-h*0.9],[w/2+g*9,0],[w/2+g*9,h*1.4],[w/2+g*13,h*0.7],[-(w/2+g*7),h*0.9],[-(w/2+g*7),-h*0.9]]; }
 function areaCands(w,h){ return [[0,0],[0,-(h+8)],[0,h+8],[w*0.7,0],[-w*0.7,0],[0,-(h*2+16)],[0,h*2+16]]; }
 const starPath=(x,y)=>{ let d=''; for(let i=0;i<10;i++){ const r=i%2?4:10, a=-Math.PI/2+i*Math.PI/5; d+=(i?'L':'M')+(x+r*Math.cos(a)).toFixed(1)+','+(y+r*Math.sin(a)).toFixed(1);} return `<path class="star" d="${d}Z"/>`; };
 /* Beschriftungs-Layout nach bewährten Regeln:
@@ -30,6 +30,7 @@ function placeLabels(){
   /* Pfeile freihalten */
   for(const k in A){ const a=A[k]; if(!a.visible||!a.userData.from) continue; const f=a.userData.from,to=a.userData.to;
     for(const u of [0.2,0.5,0.8,1]){ const q=projXY([lerp(f[0],to[0],u),lerp(f[1],to[1],u),lerp(f[2],to[2],u)],W,H); if(q) obst.push([q[0]-8,q[1]-8,q[0]+8,q[1]+8]); } }
+  for(const f of FREE){ const q=projXY(f,W,H); if(q) obst.push([q[0]-6,q[1]-6,q[0]+6,q[1]+6]); }
   const minP=state.lvl==='all'?0:6;
   const list=[];
   for(const L of labels){ L.show=false; if(!L.vis||prioOf(L)<minP) continue; const q=projXY(L.anchor(),W,H); if(!q) continue; L.ax=q[0]; L.ay=q[1]; list.push(L);

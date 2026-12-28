@@ -4,7 +4,7 @@
 const PH=[
   {n:1,key:'lock',name:'Verhaken und Spannungsaufbau',short:'Verhaken',t0:0,t1:T1E,pill:['slow','Zeitraffer: Jahrhunderte'],
    text:'Die ozeanische Platte schiebt sich jedes Jahr einige Zentimeter unter die kontinentale Platte (vor Japan rund 8 cm). An einem Abschnitt der Kontaktfläche haben sich die Gesteine durch Reibung verhakt. Die kontinentale Platte hängt dort fest und wird mitgeschleppt: Ihr vorderer Teil wandert mit der abtauchenden Platte landwärts und nach unten, dahinter wölbt sie sich leicht auf. Wie ein gebogenes Lineal speichert sie dabei Spannung – über Jahrhunderte. Weil der Meeresboden über dem Plattenrand langsam absinkt, wird die Wassersäule darüber höher. Eine Welle entsteht dabei nicht, denn alles geschieht sehr langsam.',
-   look:'die dunklen, steilen Klüfte in der kontinentalen Platte: Über dem blockierten Abschnitt neigen sie sich, weil die Platte unten mitgeschleppt wird (orange = Spannung). Die ozeanische Platte wandert als Ganzes zur Tiefseerinne und taucht ab. Die hellblaue Fläche zeigt das zusätzliche Wasser über dem abgesenkten Meeresboden.'},
+   look:'die dunklen, steilen Klüfte in der kontinentalen Platte: Über dem blockierten Abschnitt neigen sie sich, weil die Platte unten mitgeschleppt wird (orange = Spannung). Die roten Pfeile wandern mit der ozeanischen Platte zur Tiefseerinne und in die Tiefe (weiße Marke = Startpunkt). Die hell umrandete Wassersäule wird nach unten länger, weil der Meeresboden absinkt; leuchtend blau ist das zusätzliche Wasser.'},
   {n:2,key:'quake',name:'Plötzliches Gleiten – Seebeben',short:'Seebeben',t0:T1E,t1:TSEG[2][0],pill:['fast','Zeitlupe: wenige Minuten'],
    text:'Irgendwann ist die Spannung größer als die Reibung. Der blockierte Abschnitt reißt auf, und die Platten gleiten ruckartig um viele Meter aneinander vorbei. Der Rand der kontinentalen Platte federt nach oben und zum Meer hin zurück. Der Meeresboden wird – weit draußen vor der Küste – in kurzer Zeit um mehrere Meter gehoben; weiter landwärts senkt er sich. Vom Erdbebenherd laufen Erdbebenwellen durch das Gestein.',
    look:'die schwarzen Pfeile: Sie zeigen, wie sich der Meeresboden senkrecht verschiebt. Das Wasser darüber wird im selben Augenblick mit angehoben.'},
@@ -79,7 +79,7 @@ const FILM=[
   {title:'1 Verhaken',shots:[
     {a:0,b:5,cam:'lock',text:'Die ozeanische Platte schiebt sich unter die kontinentale Platte – nur wenige Zentimeter pro Jahr.'},
     {a:5,b:10,cam:'lock',text:'An der Kontaktfläche haben sich die Platten verhakt. Die kontinentale Platte wird mitgezogen und verbiegt sich wie ein Lineal.'},
-    {a:10,b:T1E,cam:'lock',text:'Ihr Rand sinkt langsam ab. Über Jahrhunderte baut sich immer mehr Spannung auf.'}]},
+    {a:10,b:T1E,cam:'lock',text:'Ihr Rand sinkt langsam ab, die Wassersäule darüber wird höher. Über Jahrhunderte baut sich immer mehr Spannung auf.'}]},
   {title:'2 Seebeben',shots:[
     {a:T1E,b:16.6,cam:'quake',text:'Dann reißt der verhakte Abschnitt auf. Die Platte federt in wenigen Minuten zurück: ein Seebeben.'},
     {a:16.6,b:TSEG[2][0],cam:'quake',text:'Dabei wird der Meeresboden um mehrere Meter gehoben – auf einer riesigen Fläche.'}]},

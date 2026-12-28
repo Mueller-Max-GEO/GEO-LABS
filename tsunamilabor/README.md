@@ -35,6 +35,8 @@ Adresszusätze: `?film` startet direkt den Erklärfilm, `?low` erzwingt die einf
 - **Beben:** Der blockierte Abschnitt reißt vom Herd aus auf, Erdbebenwellen laufen sichtbar durch das Gestein, der Ort zittert, sobald sie ankommen.
 - **Start ohne Warten:** Die Wasserberechnung läuft im Hintergrund (Worker), Phase 1 lässt sich sofort ansehen.
 - **Ton** (zuerst aus): Meer, Grollen, Flut; wird im Browser erzeugt, keine Tondateien.
+- **Wassersäule hervorgehoben:** Phase 1 zeigt eine umrandete Wassersäule mit Maßstab „am Anfang“ und leuchtendem Zuwachs (+ m); beim Beben sitzt der Zuwachs oben als Wasserberg.
+- **Rote Pfeile wandern mit der Platte;** weiße Marke und Spur zeigen den zurückgelegten Weg.
 - **Trotzdem flüssig:** Auf einem MacBook Air (M4) bei 1024 × 768 und doppelter Auflösung braucht ein Bild 10–13 ms (Fassung 2.3: 11–13 ms); unter 16 ms gilt als flüssig. Verdecktes Gestein wird nicht berechnet, und es sind rund 50 statt über 300 Zeichenbefehle je Bild. Auf großen Bildschirmen ist die Zahl der Bildpunkte auf rund 4 Millionen begrenzt.
 
 ## Was neu ist (gegenüber Version 1)
