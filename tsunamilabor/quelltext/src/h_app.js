@@ -46,32 +46,25 @@ const Lwave=addLabel('','w big',[XC-3.6,1.55,ZD],[5],{point:false,prio:6,cond:()
 const Lnone=addLabel('','k big',[-1,1.4,ZD],[3,4,5],{point:false,prio:10,cond:()=>!BIG()});
 
 /* ===================== Szene aktualisieren ===================== */
-let lastQuakeShake=false;
-const cLockA=new THREE.Color('#E59A1C'), cLockB=new THREE.Color('#C25E00'), cRup=new THREE.Color('#E0342B'), cDone=new THREE.Color('#8E9A90'), _cl=new THREE.Color();
+let quakeCam=0;
 function update(){
   const t=state.t, ph=phaseAt(t), tau=tauOf(t), kk=kOfT(t,scen.R), big=scen.R>0.2, live=big&&rec&&rec.done&&tau>0;
   U.uK.value=kk; U.uTau.value=live?tau:-1; U.uR.value=scen.R;
   const reached=simFrame(tau,kk,state.playing?10:18);
   /* blockierter Abschnitt */
   { const off=LOCKDRAG*clamp(kk,-0.3,1.3);
-    if(Math.abs(off-lockOff)>1e-4){ lockOff=off; setLock(off); placeTeeth(off); }
-    teeth.visible=!(t>=TQ&&!scen.deep&&big);
-    const a=lockGeo.attributes.color.array, uv=lockGeo.attributes.uv.array, n=lockGeo.attributes.position.count;
-    const rr=t<TQ?-1:(t-TQ)*2.2, released=!scen.deep&&t>=TQ; _cl.copy(cLockA).lerp(cLockB,clamp(kk,0,1));
-    for(let v=0;v<n;v++){ const d=LOCK0+(LOCK1-LOCK0)*uv[v*2]; let c=_cl;
-      if(released){ const dist=Math.abs(d-DH); const reach=big?9:0.5; if(dist<Math.min(rr,reach)) c=(rr-dist<1.4)?cRup:cDone; }
-      a[v*3]=c.r;a[v*3+1]=c.g;a[v*3+2]=c.b; }
-    lockGeo.attributes.color.needsUpdate=true; }
+    if(Math.abs(off-lockOff)>1e-4){ lockOff=off; setLock(off); }
+    LU.uRup.value=(!scen.deep&&t>=TQ)?(t-TQ)*2.2:-1; LU.uReach.value=big?9:0.5; }
   /* Die ganze ozeanische Platte wandert: ihre Gesteinsmuster verschieben sich entlang der Platte (in Phase 1 so weit, wie der blockierte Abschnitt mitgezogen wird) */
   U.uSlide.value=LOCKDRAG*clamp(t/T1E,0,1);
   updateStrips();
   /* Land */
-  updateDamage(tau,live); updateFloaters(tau,live); updateSeaBoats();
+  updateDamage(tau,live); updateFloaters(tau,live); updateSeaBoats(); updateSpray(live&&ph>=3);
   /* Erdbebenwellen */
   const hx=scen.hx, hy=scen.deep?slabTop(hx)-0.6:slabTop(hx)-0.02;
-  rings.forEach((r,i)=>{ const u=t-TQ-i*0.45; const on=u>0&&u<3.2&&ph===1; r.visible=on; if(on){ const rad=0.2+u*2.6; r.position.set(hx,hy,ZD+0.07); r.scale.set(rad,rad,1); r.material.opacity=(1-u/3.2)*0.85; } });
-  if((state.playing||state.film)&&t>=TQ&&t<TQ+0.25&&!lastQuakeShake&&!REDUCED){ vp.classList.remove('shake'); void vp.offsetWidth; vp.classList.add('shake'); lastQuakeShake=true; }
-  if(t<TQ) lastQuakeShake=false;
+  { const u=t-TQ; U.uQ.value.set(hx,hy,(ph===1&&u>0)?u:-1,scen.key==='small'?0.45:1);                                   /* Bebenwellen laufen durch das Gestein */
+    const sh=(ph===1&&u>1.2&&u<4.4)?sstep(1.2,2.0,u)*(1-sstep(3.0,4.4,u)):0; U.uShake.value=REDUCED?0:sh*0.0045*(scen.key==='big'?1:0.4);   /* der Ort zittert, sobald die Wellen ankommen */
+    quakeCam=(ph===1&&u>0&&u<2.6&&(state.playing||state.film)&&!REDUCED)?Math.exp(-u*1.3)*(scen.key==='big'?1:0.45):0; }
   /* zusätzliches Wasser: unten über dem abgesenkten Meeresboden (Phase 1), oben als Wasserberg (Phase 2/3) */
   { const z=ZD+0.02;
     const colOp=ph===0?sstep(0.5,2,t):(ph===1?sstep(0.05,0.5,kk):0);
@@ -113,7 +106,7 @@ function update(){
         if(xr!==null){ const y=Math.max(0,frontLevelAt(xr).h)+0.3; const len=0.35+1.6*Math.sqrt(depthRest(xr))/cMax; setArrow(A.waveR,[xr-len*0.4,y,zf],[xr+len*0.6,y,zf],op); LwR.anchor=()=>[xr+len*0.6,y,zf]; }
         if(xl!==null){ const y=Math.max(0,frontLevelAt(xl).h)+0.3; const len=0.35+1.6*Math.sqrt(depthRest(xl))/cMax; setArrow(A.waveL,[xl+len*0.4,y,zf],[xl-len*0.6,y,zf],op); LwL.anchor=()=>[xl-len*0.6,y,zf]; } }
       if(ph===4&&live){ [[A.flow1,2.4,0],[A.flow2,0.2,1],[A.flow3,-2.8,2]].forEach(([ar,z,q])=>{ const u=rec.at(rec.flow,tau,3,q), w=waterAt(XC+1.25,z);
-          if(w[1]>0.025&&Math.abs(u)>0.035){ const y=w[0]+0.14, L=clamp(Math.abs(u)*3.2,0.55,1.7), xm=XC+1.25; setArrow(ar,u>0?[xm-L/2,y,z]:[xm+L/2,y,z],u>0?[xm+L/2,y,z]:[xm-L/2,y,z],sstep(0.025,0.05,w[1])); if(q===0){ Lin.anchor=Lback.anchor=()=>[xm,y,z]; } } }); }
+          if(w[1]>0.025&&Math.abs(u)>0.035){ const y=w[0]+0.14, L=clamp(Math.abs(u)*2.4,0.45,1.15), xm=XC+1.25; setArrow(ar,u>0?[xm-L/2,y,z]:[xm+L/2,y,z],u>0?[xm+L/2,y,z]:[xm-L/2,y,z],sstep(0.025,0.05,w[1])); if(q===0){ Lin.anchor=Lback.anchor=()=>[xm,y,z]; } } }); }
     }
   }
   /* Sichtbarkeit der Beschriftungen */
@@ -194,15 +187,16 @@ const CAMS={
   quake:{p:[-1.4,3.0,22.5],t:[-4.4,-3.0,2]},
   water:{p:[-9,9,30],t:[-3.5,-1.6,0]},
   spread:{p:[-0.5,4.4,34],t:[-0.5,-1.3,0]},
-  coast:{p:[2.4,3.0,15],t:[7.6,-0.1,1.4]},
-  flood:{p:[3.4,5.2,15],t:[8.9,0.1,0.8]},
-  back:{p:[5.2,3.6,13],t:[8.1,0.0,2.0]},
-  safe:{p:[5.4,4.6,14],t:[10.4,0.45,0.8]},
+  coast:{p:[2.9,2.0,12.2],t:[7.3,-0.15,1.8]},
+  flood:{p:[4.1,3.3,11.4],t:[8.75,-0.05,1.9]},
+  back:{p:[4.7,2.5,10.6],t:[7.9,-0.1,2.2]},
+  safe:{p:[6.1,2.6,8.6],t:[10.6,0.38,1.2]},
+  town:{p:[5.6,1.15,7.6],t:[8.9,0.05,2.2]},
   deepq:{p:[6,1,30],t:[2.5,-6.2,1]},
   top:{p:[-2,44,5],t:[-2,-1,0]}
 };
 let tween=null;
-function camTo(key,dur=1.2){ const c=CAMS[key]; if(!c) return; const t1=new THREE.Vector3(...c.t), p1=new THREE.Vector3(...c.p);
+function camTo(key,dur=1.8){ const c=CAMS[key]; if(!c) return; const t1=new THREE.Vector3(...c.t), p1=new THREE.Vector3(...c.p);
   if(key!=='section'){ const k=Math.pow(clamp(1.5/freeAspect,0.9,2.4),0.75); p1.sub(t1).multiplyScalar(k).add(t1); }
   tween={p0:camera.position.clone(),t0:controls.target.clone(),p1,t1,s:performance.now(),d:(REDUCED?0.01:dur)*1000}; }
 function sectionCam(){ const w=vp.clientWidth,h=vp.clientHeight,asp=w/h; const halfW=14.8*asp/freeAspect, halfH=8.4; const tanv=Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
@@ -263,32 +257,41 @@ document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',
 function togglePanel(){ const off=app.classList.toggle('nopanel'); $('bPanel').textContent=off?'Bedienfeld ein':'Bedienfeld aus'; resize(); }
 $('bPanel').onclick=togglePanel;
 function toggleFull(){ const d=document, el=app; if(d.fullscreenElement||d.webkitFullscreenElement){ (d.exitFullscreen||d.webkitExitFullscreen).call(d); } else { const f=el.requestFullscreen||el.webkitRequestFullscreen; if(f) f.call(el).catch?.(()=>toast('Vollbild ist hier nicht verfügbar.')); else toast('Vollbild ist hier nicht verfügbar.'); } }
-$('bFull').onclick=toggleFull;
+$('bFull').onclick=toggleFull; $('bSound').onclick=toggleSound;
 document.addEventListener('keydown',e=>{ if(e.target.closest('select,textarea')||(e.target.closest('input')&&e.target.type==='range'&&e.key.startsWith('Arrow'))) return; if(e.metaKey||e.ctrlKey||e.altKey) return;
   if(state.film){ if(e.key==='Escape'){ filmEnd(); } else if(e.code==='Space'){ e.preventDefault(); $('fPlay').click(); } else if(e.key==='ArrowRight'){ $('fNext').click(); } else if(e.key==='ArrowLeft'){ $('fPrev').click(); } return; }
   if(e.code==='Space'&&!e.target.closest('button,input')){ e.preventDefault(); $('bPlay').click(); }
   else if(e.key==='ArrowRight'){ $('bNext').click(); } else if(e.key==='ArrowLeft'){ $('bPrev').click(); }
   else if(e.key>='1'&&e.key<='5'&&!e.target.closest('input')){ gotoPhase(+e.key-1,true); }
-  else if(e.key==='f'||e.key==='F'){ toggleFull(); } else if(e.key==='b'||e.key==='B'){ togglePanel(); } });
+  else if(e.key==='f'||e.key==='F'){ toggleFull(); } else if(e.key==='b'||e.key==='B'){ togglePanel(); } else if(e.key==='t'||e.key==='T'){ toggleSound(); } });
 
 /* ===================== Szenario wählen: Simulation (neu) berechnen ===================== */
-const recCache={}; let preparing=false;
+const recCache={}; let computing=false, calcId=0;
 function setScen(key,quiet){
   const inp=document.querySelector(`input[name=scen][value=${key}]`); if(inp) inp.checked=true;
   if(scen.key===key&&rec&&rec.done) return Promise.resolve();
   scen=SCEN[key]; curPhaseShown=-1;
   return prepare().then(()=>{ if(!quiet&&state.mode!=='task'&&!state.film){ setTime(PH[1].t0); toast(SCEN_MSG[key],4800); state.stopAt=null; state.playing=true; syncButtons(); } });
 }
+/* Der Ablauf wird einmal vorausberechnet – möglichst in einem eigenen Rechenfaden (Worker), damit Phase 1 sofort flüssig läuft.
+   Erlaubt der Browser das nicht, wird in kleinen Häppchen zwischen den Bildern gerechnet. */
 function prepare(){
-  pause(); preparing=true; simN=-2;
-  const veil=$('loading'), first=!veil.classList.contains('soft');
-  const finish=()=>{ preparing=false; dmgKey=null; applyWetMap(); buildGauge(); state.dirty=true; veil.classList.add('hide'); setTimeout(()=>{ veil.classList.add('soft'); },600); };
+  pause(); simN=-2; const id=++calcId;
+  const finish=()=>{ computing=false; $('calc').hidden=true; dmgKey=null; simN=-2; applyWetMap(); buildGauge(); state.dirty=true; };
   if(recCache[scen.key]){ rec=recCache[scen.key]; finish(); return Promise.resolve(); }
-  rec=makeRecorder(scen,probes,floatSpecs,SIMQ);
-  if(scen.R<=0){ rec.work(1); recCache[scen.key]=rec; finish(); return Promise.resolve(); }
-  veil.classList.remove('hide'); $('loadTxt').textContent='Das Wasser wird berechnet';
-  return new Promise(res=>{ const tick=()=>{ const p=rec.work(first?45:30); $('loadBar').style.width=(p*100).toFixed(1)+'%';
-      if(rec.done){ if(scen.key!=='small') recCache[scen.key]=rec; finish(); res(); } else setTimeout(tick,0); }; setTimeout(tick,30); });
+  const opt={...SIMQ,obst:OBST}, r=rec=makeRecorder(scen,probes,floatSpecs,opt);
+  if(scen.R<=0){ r.work(1); recCache[scen.key]=r; finish(); return Promise.resolve(); }
+  computing=true; hudStamp=0; $('calc').hidden=false; const show=p=>{ $('calcP').textContent=Math.floor(p*100)+' %'; }; show(0); state.dirty=true;
+  return new Promise(res=>{
+    const done=()=>{ if(id!==calcId) return; if(scen.key!=='small') recCache[scen.key]=r; finish(); res(); };
+    const main=()=>{ const tick=()=>{ if(id!==calcId) return; show(r.work(state.playing||tween?6:28)); if(r.done) done(); else setTimeout(tick,0); }; tick(); };
+    let w=null, alive=false; try{ if(typeof WORKER_SRC==='string') w=new Worker(URL.createObjectURL(new Blob([WORKER_SRC],{type:'text/javascript'}))); }catch(e){ w=null; }
+    if(!w){ main(); return; }
+    const fb=()=>{ if(!alive){ alive=true; try{ w.terminate(); }catch(e){} main(); } }; w.onerror=e=>{ if(e.preventDefault) e.preventDefault(); fb(); }; setTimeout(fb,6000);
+    w.onmessage=e=>{ const d=e.data; if(id!==calcId){ w.terminate(); return; } alive=true; if(d.p!=null){ show(d.p); return; }
+      const R=d.rec; for(const k in R) if(k!=='probes'&&k!=='floaters') r[k]=R[k]; r.probes.forEach((p,i)=>{ p.E=R.probes[i]; }); r.floaters.forEach((f,i)=>Object.assign(f,R.floaters[i])); r.done=true; w.terminate(); done(); };
+    w.postMessage({scn:scen,opt,probes:probes.map(p=>({x:p.x,z:p.z})),floaters:floatSpecs.map(f=>{ const o={}; for(const k in f) if(typeof f[k]==='number') o[k]=f[k]; return o; })});
+  });
 }
 
 /* ===================== Vorhersage-Modus ===================== */
@@ -353,7 +356,7 @@ function filmStart(){
   if(scen.key!=='big') setScen('big',true).then(go); else go();
 }
 function filmShot(ch,sh){ film.ch=ch; film.sh=sh; const s=FILM[ch].shots[sh]; film.el=0; film.dur=shotDur(s); film.paused=false; film.wait=false; film.ended=false;
-  state.t=s.a; state.dirty=true; $('capCh').textContent=FILM[ch].title; $('capTx').textContent=s.text; camTo(s.cam,1.8); speak(s.text);
+  state.t=s.a; state.dirty=true; $('capCh').textContent=FILM[ch].title; $('capTx').textContent=s.text; camTo(s.cam,2.6); speak(s.text);
   $('fPlay').textContent='Pause'; $('chapters').querySelectorAll('button').forEach((b,i)=>{ b.classList.toggle('cur',i===ch); b.classList.toggle('done',i<ch); }); }
 function filmStep(dt){
   if(film.paused||film.wait) return; film.el+=dt; const s=FILM[film.ch].shots[film.sh], u=clamp(film.el/film.dur,0,1);
@@ -372,13 +375,13 @@ $('fPrev').onclick=()=>{ filmShot(film.el>2.5||film.sh>0?film.ch:Math.max(0,film
 $('fVoice').onchange=e=>{ if(!e.target.checked&&'speechSynthesis' in window) speechSynthesis.cancel(); else if(!('speechSynthesis' in window)){ e.target.checked=false; toast('Vorlesen wird von diesem Browser nicht unterstützt.'); } };
 
 /* ===================== Schleife ===================== */
-let freeAspect=1.6;
+const _cs=new THREE.Vector3(); let freeAspect=1.6;
 function resize(){ needsRender=true; hudStamp=0; const w=vp.clientWidth,h=vp.clientHeight; if(w<2||h<2) return; renderer.setSize(w,h,false); camera.aspect=w/h;
   const wide=innerWidth>820, pw=(wide&&!state.film&&!app.classList.contains('nopanel'))?$('panel').offsetWidth+16:0, lw=wide&&!state.film?70:0, dh=state.film?150:(wide?70:60);
   camera.setViewOffset(w,h,Math.round((pw-lw)/2),Math.round(dh/2-18),w,h); freeAspect=Math.max(0.5,(w-pw-lw)/Math.max(200,h-dh-70)); camera.updateProjectionMatrix();
   if(state.view==='section'){ CAMS.section=sectionCam(); const c=CAMS.section; camera.position.set(...c.p); controls.target.set(...c.t); } }
 new ResizeObserver(resize).observe(vp);
-let last=performance.now(), lastActive=0, animTime=0, needsRender=true, prevActive=false;
+let shown=false, last=performance.now(), lastActive=0, animTime=0, needsRender=true, prevActive=false;
 const fq={ema:16.7,n:0,stamp:performance.now(),blockUp:0};
 controls.addEventListener('change',()=>{ needsRender=true; });
 function adaptQuality(now,ft){
@@ -390,16 +393,18 @@ function adaptQuality(now,ft){
 }
 function loop(now){
   const raw=now-last, dt=Math.min(0.1,raw/1000); last=now;
-  if(preparing){ requestAnimationFrame(loop); return; }
-  if(state.film) filmStep(dt);
+  if(state.film){ if(!(computing&&state.t>=T1E-0.05)) filmStep(dt);
+    if(!tween&&!film.paused&&!film.wait&&!REDUCED){ const o=camera.position.clone().sub(controls.target), a=dt*0.016*(film.sh%2?-1:1); o.applyAxisAngle(UP,a).multiplyScalar(1-dt*0.006); camera.position.copy(controls.target).add(o); needsRender=true; } }     /* ruhige Kamerafahrt */
   else if(state.playing){ const prev=state.t; let nt=prev+dt*state.speed;
     let stop=state.stopAt; if(state.stopEach&&stop===null){ for(const P of PH){ if(prev<P.t1-1e-6&&nt>=P.t1-1e-6){ stop=P.t1; break; } } }
     const mx=maxAllowed(); if(stop!==null&&nt>=stop) nt=stop; if(nt>=mx) nt=mx;
+    if(computing&&nt>T1E-0.05&&prev<=T1E) nt=Math.min(nt,Math.max(prev,T1E-0.05));          // vor dem Beben auf die Berechnung warten
     state.t=nt; state.dirty=true;
     if((stop!==null&&nt>=stop-1e-6)||nt>=mx-1e-6||nt>=TEND){ state.playing=false; state.stopAt=null; syncButtons(); if(state.mode==='task'&&task.stage==='watch') showTaskFeedback(); } }
-  if(tween){ const u=clamp((now-tween.s)/tween.d,0,1), e=u<0.5?2*u*u:1-Math.pow(-2*u+2,2)/2; camera.position.lerpVectors(tween.p0,tween.p1,e); controls.target.lerpVectors(tween.t0,tween.t1,e); if(u>=1) tween=null; needsRender=true; }
+  if(tween){ const u=clamp((now-tween.s)/tween.d,0,1), e=u*u*u*(u*(6*u-15)+10); camera.position.lerpVectors(tween.p0,tween.p1,e); controls.target.lerpVectors(tween.t0,tween.t1,e); if(u>=1) tween=null; needsRender=true; }
   if(state.dirty){ state.dirty=!update(); needsRender=true; }
   if(controls.update()) needsRender=true;
+  updateSound();
   const active=needsRender||state.playing||state.film||labelsMoving;
   if(active) lastActive=now;
   const ripple=!REDUCED&&now-lastActive<2500;   /* Wasser und Schaum bewegen sich nach jeder Änderung noch kurz weiter, danach ruht die Seite */
@@ -407,9 +412,13 @@ function loop(now){
     if(prevActive) adaptQuality(now,raw);
     animTime+=dt; U.uTime.value=REDUCED?0:animTime;
     if(renderer.shadowMap.enabled&&shadowDirty&&now-lastShadow>90){ renderer.shadowMap.needsUpdate=true; shadowDirty=false; lastShadow=now; }
+    updateWalls();
+    if(quakeCam>0.01){ _cs.copy(camera.position); const q=quakeCam*0.085, d=camera.position.distanceTo(controls.target)/22; camera.position.x+=q*d*Math.sin(now*0.071)*Math.sin(now*0.013); camera.position.y+=q*d*Math.sin(now*0.083+1.0); }
     renderer.render(scene,camera);
+    if(quakeCam>0.01) camera.position.copy(_cs);
     if(state.labels) placeLabels(); else if(labels.some(L=>L.was)){ labels.forEach(L=>{L.el.style.opacity='0';L.was=false;}); lctx.clearRect(0,0,leaderCv.width,leaderCv.height); }
     needsRender=false; prevActive=true;
+    if(!shown){ shown=true; const v=$('loading'); v.classList.add('hide'); setTimeout(()=>{ v.style.display='none'; },700); }
   } else prevActive=false;
   requestAnimationFrame(loop);
 }
@@ -418,4 +427,4 @@ camera.position.set(...CAMS.lock.p); controls.target.set(...CAMS.lock.t);
 packRest(0); resize(); update(); showPhase(0); syncButtons();
 requestAnimationFrame(loop);
 prepare().then(()=>{ if(QS.has('film')) filmStart(); });
-window.__tsu={renderer,state,PH,TEND,setTime:t=>setTime(t),setView,setMode,setScen,task,camTo,film,filmStart,filmShot,rec:()=>rec,tauOf,tOfTau,ready:()=>!preparing&&rec&&rec.done,upd:()=>{ let n=0; while(!update()&&n++<400); },scene,camera,controls,dbg:{OP,houses,S0,bufA,floatSpecs,debris,waterAt}};
+window.__tsu={renderer,state,PH,TEND,setTime:t=>setTime(t),setView,setMode,setScen,task,camTo,film,filmStart,filmShot,rec:()=>rec,tauOf,tOfTau,ready:()=>!computing&&rec&&rec.done,upd:()=>{ let n=0; while(!update()&&n++<400); },scene,camera,controls,dbg:{OP,houses,S0,bufA,floatSpecs,debris,waterAt}};

@@ -5,17 +5,23 @@ Voraussetzung (einmalig):  npm install        (lädt three.js r170 und esbuild)
 Bauen:                     python3 build.py
 
 Die Skripte in src/ werden in alphabetischer Reihenfolge (a_ … h_) aneinandergehängt und zusammen
-mit three.js von esbuild zu einem einzigen Skript gebündelt. Schriften und Bilder werden nicht nachgeladen.
+mit three.js von esbuild zu einem einzigen Skript gebündelt. Bilder und Texturen entstehen beim Start im Browser.
 """
-import subprocess, pathlib, sys, re
+import json, subprocess, pathlib, sys
 ROOT = pathlib.Path(__file__).resolve().parent
 SRC = ROOT / 'src'
 parts = sorted(SRC.glob('[a-z]_*.js'))
+# Rechenkern noch einmal als eigener Text: läuft im Browser in einem Worker (Hintergrund)
+wsrc = ROOT / '.worker.js'
+wsrc.write_text('\n'.join((SRC / f).read_text(encoding='utf8') for f in ('a_sim.js', 'b_rec.js')) + '\nworkerMain();\n', encoding='utf8')
+wjs = subprocess.run(['npx', '--no-install', 'esbuild', str(wsrc), '--minify', '--format=iife', '--target=es2020', '--log-level=warning'], cwd=ROOT, check=True, capture_output=True, text=True).stdout
+wsrc.unlink()
 entry = ROOT / '.entry.js'
 entry.write_text(
     "import * as THREE from 'three';\n"
     "import {OrbitControls} from 'three/addons/controls/OrbitControls.js';\n"
     "import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';\n"
+    + 'const WORKER_SRC=' + json.dumps(wjs) + ';\n'
     + '\n'.join(p.read_text(encoding='utf8') for p in parts), encoding='utf8')
 minify = '--dev' not in sys.argv
 cmd = ['npx', '--no-install', 'esbuild', str(entry), '--bundle', '--format=iife', '--target=es2020', '--legal-comments=none', '--log-level=warning']

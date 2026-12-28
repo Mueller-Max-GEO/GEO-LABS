@@ -29,7 +29,8 @@ const DS=0.1, KFS=0.5;          // Abstand der Messwerte / der Stützstellen in 
 const E_DAMAGE=0.07, E_DESTROY=0.2;     // Belastung (Wassertiefe + Staudruck), ab der Holzhäuser beschädigt / zerstört werden
 
 function makeRecorder(scn,probes,floaters,opt){
-  opt=opt||{}; probes=probes.map(p=>({x:p.x,z:p.z})); floaters=floaters.map(f=>({x0:f.x0,z0:f.z0,ry0:f.ry0,th:f.th,mob:f.mob,spin:f.spin||0,lat:f.lat||0,house:f.house,delay:f.delay}));
+  opt=opt||{}; probes=probes.map(p=>({x:p.x,z:p.z})); floaters=floaters.map(f=>({x0:f.x0,z0:f.z0,ry0:f.ry0,th:f.th,mob:f.mob,spin:f.spin||0,lat:f.lat||0,house:f.house,delay:f.delay||0,parent:f.parent,jx:f.jx||0,jz:f.jz||0,life:f.life||0,rad:f.rad||0.05}));
+  const obst=opt.obst||[];                       // feste Gebäude (Stahlbeton): Treibgut wird um sie herumgelenkt
   const S=createSim({nx:opt.nx,nz:opt.nz,R:scn.R});
   const nx=S.nx, nz=S.nz, NS=Math.ceil(TAUEND/DS)+2, rowF=(nz-1)*nx;
   const rec={S,scn,NS,KF:[],probes,floaters,done:false,arr:null,maxRun:XC,si:0,
@@ -37,7 +38,7 @@ function makeRecorder(scn,probes,floaters,opt){
     shore:new Float32Array(NS), runX:new Float32Array(NS).fill(XC), flow:new Float32Array(NS*3), wetT:new Float32Array(S.N).fill(1e9), maxEta:new Float32Array(nx)};
   for(const p of probes){ p.E=new Float32Array(NS); p.cur=0; }
   for(const f of floaters){ f.X=new Float32Array(NS); f.Z=new Float32Array(NS); f.Ry=new Float32Array(NS); f.A=new Uint8Array(NS);
-    f.x=f.x0; f.z=f.z0; f.ry=f.ry0; f.vx=0; f.vz=0; f.af=0; f.on=f.house==null?1:0; f.moved=0; }
+    f.x=f.x0; f.z=f.z0; f.ry=f.ry0; f.vx=0; f.vz=0; f.af=0; f.on=(f.house==null&&f.parent==null)?1:0; f.moved=0; f.tOn=0; }
   const iShore=Math.round(S.fxOf(XC-0.35)), FZ=[2.4,0.2,-2.8], iFlow=Math.round(S.fxOf(XC+1.25));
   const kOfZ=z=>clamp(Math.round((z+ZD)/S.dz-0.5),0,nz-1);
   let nextS=0, nextK=0, xr=XU, xl=XU;
@@ -58,7 +59,7 @@ function makeRecorder(scn,probes,floaters,opt){
     rec.runX[si]=run; if(run>rec.maxRun) rec.maxRun=run;
     for(let q=0;q<3;q++){ const n=kOfZ(FZ[q])*nx+iFlow; rec.flow[si*3+q]=h[n]>0.02?S.hu[n]/h[n]:0; }
     for(const p of probes) p.E[si]=p.cur;
-    for(const f of floaters){ f.X[si]=f.x; f.Z[si]=f.z; f.Ry[si]=f.ry; f.A[si]=f.on?(f.af?1:0):2; }
+    for(const f of floaters){ f.X[si]=f.x; f.Z[si]=f.z; f.Ry[si]=f.ry; f.A[si]=f.on===3?3:(f.on?(f.af?1:0):2); }
     rec.si=si+1;
   }
   function afterStep(){
@@ -68,10 +69,15 @@ function makeRecorder(scn,probes,floaters,opt){
       for(const p of probes){ const s=S.sample(p.x,p.z); if(s[0]>0.006){ const e=s[0]+0.5*(s[1]*s[1]+s[2]*s[2]); if(e>p.cur) p.cur=e; } }
       /* treibende Gegenstände */
       for(const f of floaters){
-        if(!f.on){ if(probes[f.house].cur>=E_DESTROY&&tau>=(f.delay||0)+(probes[f.house].tD||(probes[f.house].tD=tau))) f.on=1; else continue; }
+        if(f.on===3) continue;
+        if(!f.on){ /* Häuser lösen sich, sobald die Belastung zu groß ist; Trümmer entstehen dort, wo das Haus gerade ist */
+          if(f.parent!=null){ const p=floaters[f.parent]; if(p.on&&tau>=p.tOn+f.delay){ f.on=1; f.tOn=tau; const c=Math.cos(p.ry-p.ry0), s2=Math.sin(p.ry-p.ry0); f.x=p.x+f.jx*c+f.jz*s2; f.z=p.z-f.jx*s2+f.jz*c; f.vx=p.vx; f.vz=p.vz; } else continue; }
+          else { const p=probes[f.house]; if(p.cur>=E_DESTROY){ if(!p.tD) p.tD=tau; if(tau>=p.tD+f.delay){ f.on=1; f.tOn=tau; } else continue; } else continue; } }
+        if(f.life&&tau>f.tOn+f.life){ f.on=3; continue; }
         const s=S.sample(f.x,f.z);
         if(s[0]>f.th){ const a=Math.min(1,dt*5); f.vx+=(s[1]-f.vx)*a; f.vz+=(s[2]-f.vz)*a;
           const sp=Math.hypot(f.vx,f.vz); f.x=clamp(f.x+f.vx*f.mob*dt,XL+0.4,XR-0.35); f.z=clamp(f.z+(f.vz*f.mob+f.lat*sp)*dt,-ZD+0.22,ZD-0.22);
+          for(const o of obst){ const ox=f.x-o.x, oz=f.z-o.z, R2=o.r+f.rad, d2=ox*ox+oz*oz; if(d2<R2*R2&&d2>1e-6){ const d=Math.sqrt(d2), k=(R2-d)/d; f.x+=ox*k; f.z+=oz*k; } }
           f.ry+=f.spin*sp*dt; f.moved+=sp*dt; f.af=1; }
         else { f.vx=0; f.vz=0; f.af=0; }
       }
@@ -112,3 +118,8 @@ function makeRecorder(scn,probes,floaters,opt){
   rec.floaterAt=function(f,tau,out){ const fs=sIdx(tau), i=Math.floor(fs), u=fs-i; out[0]=f.X[i]+(f.X[i+1]-f.X[i])*u; out[1]=f.Z[i]+(f.Z[i+1]-f.Z[i])*u; out[2]=f.Ry[i]+(f.Ry[i+1]-f.Ry[i])*u; out[3]=f.A[u<0.5?i:i+1]; return out; };
   return rec;
 }
+
+/* Rechenfaden (Worker): rechnet den Ablauf und schickt nur die Ergebnisse zurück */
+function workerMain(){ self.onmessage=e=>{ const d=e.data; self.postMessage({p:0}); const r=makeRecorder(d.scn,d.probes,d.floaters,d.opt); while(!r.done) self.postMessage({p:r.work(120)});
+  const R={}, tr=[]; for(const k in r){ const v=r[k]; if(typeof v==='function'||k==='S'||k==='scn'||k==='probes'||k==='floaters') continue; R[k]=v; } R.probes=r.probes.map(p=>p.E); R.floaters=r.floaters.map(f=>({X:f.X,Z:f.Z,Ry:f.Ry,A:f.A,tOn:f.tOn,on:f.on}));
+  const add=a=>{ if(a&&a.buffer) tr.push(a.buffer); }; r.KF.forEach(k=>{ add(k.h);add(k.hu);add(k.hw);add(k.q); }); R.probes.forEach(add); R.floaters.forEach(f=>{ add(f.X);add(f.Z);add(f.Ry);add(f.A); }); for(const k in R) add(R[k]); self.postMessage({rec:R},tr); }; }

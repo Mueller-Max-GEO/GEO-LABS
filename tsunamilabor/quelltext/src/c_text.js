@@ -92,7 +92,7 @@ const FILM=[
     {a:30.6,b:TSEG[4][0],cam:'coast',text:'An der Küste zieht sich das Meer manchmal zuerst zurück. Das ist ein Warnzeichen!'}]},
   {title:'5 Überflutung',shots:[
     {a:TSEG[4][0],b:36.5,cam:'flood',text:'Der Tsunami rollt sich nicht ein wie eine Surfwelle. Er kommt als schnell steigende, strömende Flut.'},
-    {a:36.5,b:42.5,cam:'flood',text:'Das Wasser dringt weit ins Land vor. Es reißt Autos und Boote mit und zerstört Häuser.'},
+    {a:36.5,b:42.5,cam:'town',text:'Das Wasser dringt weit ins Land vor. Es reißt Autos und Boote mit und zerstört Häuser.'},
     {a:42.5,b:53,cam:'back',text:'Dann strömt es zurück zum Meer – braun von Schlamm – und zieht Trümmer mit.'},
     {a:53,b:TEND,cam:'back',text:'Weitere Wellen können folgen, oft über Stunden. Die erste ist nicht immer die höchste.'}]},
   {title:'Merke',shots:[

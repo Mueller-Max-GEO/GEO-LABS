@@ -21,8 +21,9 @@ const starPath=(x,y)=>{ let d=''; for(let i=0;i<10;i++){ const r=i%2?4:10, a=-Ma
 const prioOf=L=>typeof L.prio==='function'?L.prio():L.prio;
 function projXY(p,W,H){ _pp.set(p[0],p[1],p[2]).project(camera); if(_pp.z>1||_pp.z<-1) return null; return [(_pp.x*0.5+0.5)*W,(-_pp.y*0.5+0.5)*H]; }
 const hits=(r,q,pad=3)=>r[0]<q[2]+pad&&r[2]>q[0]-pad&&r[1]<q[3]+pad&&r[3]>q[1]-pad;
+let lastLab=0;
 function placeLabels(){
-  const W=vp.clientWidth,H=vp.clientHeight, nowT=performance.now();
+  const W=vp.clientWidth,H=vp.clientHeight, nowT=performance.now(), ease=1-Math.exp(-Math.min(0.4,(nowT-lastLab)/1000)*17); lastLab=nowT;     /* gleitet auf schnellen und langsamen Geräten gleich schnell */
   if(nowT-hudStamp>250){ hudStamp=nowT; hudRects=[]; const vr=vp.getBoundingClientRect();
     for(const c of document.querySelectorAll('[data-avoid]')){ if(c.hidden||c.offsetParent===null) continue; const r=c.getBoundingClientRect(); if(r.width<2||r.height<2) continue; hudRects.push([r.left-vr.left-4,r.top-vr.top-4,r.right-vr.left+4,r.bottom-vr.top+4]); } }
   const obst=hudRects.slice();
@@ -60,7 +61,7 @@ function placeLabels(){
   for(const L of labels){
     if(L.icon&&L.vis&&prioOf(L)>=minP&&L.ax!=null){ if(L.icon==='star') star(L.ax,L.ay); else dot(L.ax,L.ay,6,'#D2232A','#fff',2); }
     if(!L.show){ if(L.was){ L.el.style.opacity='0'; L.was=false; } L.ax=null; continue; }
-    const r=L.tr; if(!L.was||L.cx==null){ L.cx=r[0]; L.cy=r[1]; } else { const dx=r[0]-L.cx, dy=r[1]-L.cy; if(Math.abs(dx)+Math.abs(dy)>0.6){ L.cx+=dx*0.28; L.cy+=dy*0.28; labelsMoving=true; } else { L.cx=r[0]; L.cy=r[1]; } }
+    const r=L.tr; if(!L.was||L.cx==null){ L.cx=r[0]; L.cy=r[1]; } else { const dx=r[0]-L.cx, dy=r[1]-L.cy; if(Math.abs(dx)+Math.abs(dy)>0.6){ L.cx+=dx*ease; L.cy+=dy*ease; labelsMoving=true; } else { L.cx=r[0]; L.cy=r[1]; } }
     if(!L.was){ L.el.style.opacity='1'; } L.was=true;
     const tf=`translate(${L.cx.toFixed(1)}px,${L.cy.toFixed(1)}px)`; if(L._tf!==tf){ L.el.style.transform=tf; L._tf=tf; }
     if(L.point){ const x0=L.cx,y0=L.cy,x1=x0+L.w,y1=y0+L.h; const px=clamp(L.ax,x0,x1), py=clamp(L.ay,y0,y1);

@@ -66,6 +66,7 @@ function gRest(x,z){
   return g;
 }
 /* Rauigkeit des Untergrunds (Reibungsbeiwert der Strömung): Meer glatt, Felder mäßig, Wald und Ort rau */
+const CONCRETE=[[9.36,1.20,0.17,0.34],[9.36,3.30,0.17,0.34],[9.36,-0.55,0.17,0.30]];   // Wohnblöcke: x, z, halbe Tiefe, halbe Länge
 const TOWN={x0:7.75,x1:10.75,z0:-1.6,z1:5.9};
 function roughAt(x,z){
   if(x<XC-0.05) return 0.004;
@@ -73,6 +74,7 @@ function roughAt(x,z){
   let c=0.009;                                                            // Strand, Felder
   c=Math.max(c,0.035*gauss(x,DUNE_X+0.05,0.3));                             // Kiefernwald auf der Düne
   if(x>TOWN.x0&&x<TOWN.x1&&z>TOWN.z0&&z<TOWN.z1) c=Math.max(c,0.022);      // Ort
+  for(const o of CONCRETE) if(Math.abs(x-o[0])<o[2]&&Math.abs(z-o[1])<o[3]) c=0.6;    // Stahlbetonbauten bremsen das Wasser, es strömt um sie herum
   if(x>10.8) c=Math.max(c,0.1);                                            // Wald am Hang
   return c;
 }
